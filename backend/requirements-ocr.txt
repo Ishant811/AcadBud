@@ -1,0 +1,5 @@
+-r requirements.txt
+# Optional scanned-PDF OCR support. The host also needs the system packages
+# `tesseract-ocr` and `poppler-utils`; see docs/pdf-ocr.md.
+pytesseract>=0.3.13
+pdf2image>=1.17.0

@@ -1,0 +1,73 @@
+/* AcadBud semantic tokens. Shared primitives and feature pages consume these values. */
+:root {
+  color-scheme: light;
+  --font-sans:
+    "DM Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
+    "Segoe UI", sans-serif;
+  --font-display:
+    "Bricolage Grotesque", "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --bg: #f4f4ef;
+  --surface: #ffffff;
+  --surface2: #eceee7;
+  --track: #e0e3d8;
+  --text: #1d2118;
+  --text2: #656b5e;
+  --line: #dfe2d8;
+  --accent: #c8f03c;
+  --accentink: #394713;
+  --accentsoft: #edf5ce;
+  --onaccent: #0e1014;
+  --dark: #ffffff;
+  --dark2: #eceee7;
+  --ondark: #1d2118;
+  --ondark2: #656b5e;
+  --hero: #ffffff;
+  --auth-visual-bg: #171a21;
+  --yellow: #c8f03c;
+  --onyellow: #0e1014;
+  --red: #b53c45;
+  --redsoft: #fae9e9;
+  --amber: #875a13;
+  --green: #3e6f26;
+  --greensoft: #e7f1dd;
+  --shadow: 0 14px 38px rgba(29, 33, 24, 0.07);
+  --radius: 24px;
+  --radius-sm: 12px;
+  --radius-md: 16px;
+  --radius-lg: 22px;
+  --radius-xl: 30px;
+  --focus-ring: 0 0 0 3px rgba(117, 148, 24, 0.24);
+  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--text);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0e1014;
+  --surface: #171a21;
+  --surface2: #20242d;
+  --track: #292e38;
+  --text: #f2f3f5;
+  --text2: #a3a9b6;
+  --line: #272b35;
+  --accent: #c8f03c;
+  --accentink: #c8f03c;
+  --accentsoft: #272e19;
+  --onaccent: #0e1014;
+  --dark: #171a21;
+  --dark2: #20242d;
+  --ondark: #f2f3f5;
+  --ondark2: #a3a9b6;
+  --hero: #171a21;
+  --auth-visual-bg: #171a21;
+  --yellow: #c8f03c;
+  --onyellow: #0e1014;
+  --red: #ff8585;
+  --redsoft: #382329;
+  --amber: #f4c56b;
+  --green: #a8dc69;
+  --greensoft: #25321e;
+  --shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
+  --focus-ring: 0 0 0 3px rgba(200, 240, 60, 0.28);
+}

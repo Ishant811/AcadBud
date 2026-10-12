@@ -1,0 +1,254 @@
+"""Admin endpoints for adding and fixing questions from the app's admin screen."""
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
+import csv
+import io
+import json
+
+from pydantic import ValidationError
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from app.core.constants import QUESTION_CATEGORIES, pattern_of
+from app.core.database import get_db
+from app.core.deps import require_admin, require_question_editor
+from app.models import AuditEvent, Question, QuestionBankContributor, Subject, Topic, Unit, User
+from app.schemas.question import QuestionCreate, QuestionOut, QuestionUpdate
+from pydantic import BaseModel, EmailStr
+from app.services import questions as service
+from app.services.authorization import is_platform_admin
+
+router = APIRouter(prefix="/questions", tags=["Questions (admin)"])
+
+
+class ContributorGrantIn(BaseModel):
+    email: EmailStr
+
+
+@router.get("/contributors")
+def list_contributors(
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    rows = db.execute(
+        select(QuestionBankContributor, User.email)
+        .join(User, User.id == QuestionBankContributor.user_id)
+        .order_by(User.email)
+    ).all()
+    return [
+        {"user_id": grant.user_id, "email": email, "is_active": grant.is_active}
+        for grant, email in rows
+    ]
+
+
+@router.post("/contributors", status_code=201)
+def grant_contributor(
+    body: ContributorGrantIn,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    email = str(body.email).lower()
+    target = db.scalars(select(User).where(User.email == email)).first()
+    if target is None:
+        raise HTTPException(status_code=404, detail="No registered user has that email yet")
+    if target.id == admin.id:
+        raise HTTPException(status_code=409, detail="You already have platform-admin access")
+    grant = db.scalars(
+        select(QuestionBankContributor).where(QuestionBankContributor.user_id == target.id)
+    ).first()
+    if grant is None:
+        grant = QuestionBankContributor(user_id=target.id, granted_by_user_id=admin.id, is_active=True)
+        db.add(grant)
+    else:
+        grant.is_active = True
+        grant.granted_by_user_id = admin.id
+    db.add(AuditEvent(
+        actor_user_id=admin.id,
+        action="question_bank.contributor_granted",
+        resource_type="user",
+        resource_id=str(target.id),
+        event_data={"email": target.email},
+    ))
+    db.commit()
+    return {"user_id": target.id, "email": target.email, "is_active": True}
+
+
+@router.delete("/contributors/{user_id}", status_code=204)
+def revoke_contributor(
+    user_id: int,
+    _admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    grant = db.scalars(
+        select(QuestionBankContributor).where(QuestionBankContributor.user_id == user_id)
+    ).first()
+    if grant is None:
+        raise HTTPException(status_code=404, detail="Question-bank contributor not found")
+    grant.is_active = False
+    db.add(AuditEvent(
+        actor_user_id=_admin.id,
+        action="question_bank.contributor_revoked",
+        resource_type="user",
+        resource_id=str(user_id),
+    ))
+    db.commit()
+    return Response(status_code=204)
+
+
+@router.post("/import-csv")
+def import_questions_csv(
+    file: UploadFile = File(...),
+    _editor: User = Depends(require_question_editor),
+    db: Session = Depends(get_db),
+):
+    """Import questions from a CSV export; valid rows are saved and row errors returned."""
+    if not file.filename or not file.filename.lower().endswith(".csv"):
+        raise HTTPException(status_code=415, detail="Upload a .csv file")
+    raw = file.file.read(10 * 1024 * 1024 + 1)
+    if len(raw) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="CSV must be 10 MB or smaller")
+    try:
+        decoded = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as exc:
+        raise HTTPException(status_code=422, detail="CSV must use UTF-8 encoding") from exc
+    reader = csv.DictReader(io.StringIO(decoded, newline=""))
+    headers = {header.strip() for header in (reader.fieldnames or []) if header}
+    required = {"subject_code", "topic_code", "exam_year", "exam_type", "question_no", "question_text", "marks"}
+    missing = sorted(required - headers)
+    if missing:
+        raise HTTPException(status_code=422, detail=f"CSV is missing required columns: {', '.join(missing)}")
+    rows = list(reader)
+    if len(rows) > 500:
+        raise HTTPException(status_code=413, detail="Import at most 500 questions per CSV file")
+
+    created = 0
+    duplicates = 0
+    errors: list[dict] = []
+    for row_number, raw_row in enumerate(rows, start=2):
+        row = {(key or "").strip(): (value or "").strip() for key, value in raw_row.items() if key}
+        try:
+            subject_code = row["subject_code"].upper()
+            topic_code = row["topic_code"].upper()
+            subject = db.scalars(select(Subject).where(Subject.code == subject_code)).first()
+            topic = db.scalars(select(Topic).where(Topic.code == topic_code)).first()
+            if subject is None:
+                raise ValueError(f"Unknown subject_code '{subject_code}'")
+            if topic is None:
+                raise ValueError(f"Unknown topic_code '{topic_code}'")
+            unit = db.get(Unit, topic.unit_id)
+            if unit is None or unit.subject_id != subject.id:
+                raise ValueError(f"Topic '{topic_code}' does not belong to subject '{subject_code}'")
+
+            def json_cell(name):
+                value = row.get(name, "")
+                if not value:
+                    return None
+                parsed = json.loads(value)
+                if not isinstance(parsed, (list, dict)):
+                    raise ValueError(f"{name} must contain a JSON array or object")
+                return parsed
+
+            data = {
+                "topic_id": topic.id,
+                "exam_year": int(row["exam_year"]),
+                "exam_type": row["exam_type"].lower(),
+                "question_no": row["question_no"],
+                "paper_code": row.get("paper_code") or None,
+                "question_text": row["question_text"],
+                "marks": int(row["marks"]),
+                "category": row.get("category") or "pyq",
+                "college": row.get("college") or None,
+                "image": row.get("image") or None,
+                "question_type": row.get("question_type") or "descriptive",
+                "options": json_cell("options_json"),
+                "matrix_data": json_cell("matrix_data_json"),
+                "answer_text": row.get("answer_text") or None,
+                "solution_text": row.get("solution_text") or None,
+            }
+            body = QuestionCreate(**data)
+            service.create_question(db, body.model_dump(), created_by_user_id=_editor.id)
+            created += 1
+        except service.QuestionError as exc:
+            db.rollback()
+            if exc.status_code == 409:
+                duplicates += 1
+            else:
+                errors.append({"row": row_number, "error": exc.detail})
+        except (ValueError, TypeError, KeyError, json.JSONDecodeError, ValidationError) as exc:
+            db.rollback()
+            errors.append({"row": row_number, "error": str(exc)})
+    return {"processed": len(rows), "created": created, "duplicates": duplicates, "errors": errors}
+
+
+def _get_or_404(db: Session, question_id: int) -> Question:
+    question = db.get(Question, question_id)
+    if question is None:
+        raise HTTPException(status_code=404, detail="Question not found")
+    return question
+
+
+@router.get("", response_model=list[QuestionOut])
+def list_questions(
+    subject_id: int | None = None,
+    topic_id: int | None = None,
+    category: str | None = Query(None, pattern=pattern_of(QUESTION_CATEGORIES)),
+    exam_year: int | None = None,
+    search: str | None = Query(None, max_length=100),
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
+    _editor: User = Depends(require_question_editor),
+    db: Session = Depends(get_db),
+):
+    """Find questions to check or fix. Newest year first."""
+    return service.list_questions(
+        db, subject_id, topic_id, category, exam_year, search, limit, offset
+    )
+
+
+@router.post("", response_model=QuestionOut, status_code=201)
+def create_question(
+    body: QuestionCreate,
+    _editor: User = Depends(require_question_editor),
+    db: Session = Depends(get_db),
+):
+    try:
+        return service.create_question(db, body.model_dump(), created_by_user_id=_editor.id)
+    except service.QuestionError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.detail)
+
+
+@router.get("/{question_id}", response_model=QuestionOut)
+def get_question(
+    question_id: int,
+    _editor: User = Depends(require_question_editor),
+    db: Session = Depends(get_db),
+):
+    return _get_or_404(db, question_id)
+
+
+@router.patch("/{question_id}", response_model=QuestionOut)
+def update_question(
+    question_id: int,
+    body: QuestionUpdate,
+    _editor: User = Depends(require_question_editor),
+    db: Session = Depends(get_db),
+):
+    question = _get_or_404(db, question_id)
+    if not is_platform_admin(db, _editor.id) and question.created_by_user_id != _editor.id:
+        raise HTTPException(status_code=403, detail="Contributors can edit only questions they created")
+    try:
+        return service.update_question(db, question, body.model_dump(exclude_unset=True))
+    except service.QuestionError as error:
+        raise HTTPException(status_code=error.status_code, detail=error.detail)
+
+
+@router.delete("/{question_id}", status_code=204)
+def delete_question(
+    question_id: int,
+    _editor: User = Depends(require_question_editor),
+    db: Session = Depends(get_db),
+):
+    question = _get_or_404(db, question_id)
+    if not is_platform_admin(db, _editor.id) and question.created_by_user_id != _editor.id:
+        raise HTTPException(status_code=403, detail="Contributors can delete only questions they created")
+    service.delete_question(db, question)
+    return Response(status_code=204)

@@ -1,0 +1,82 @@
+{
+  "programs": {
+    "filename": "program.csv",
+    "required": ["college", "branch", "year", "semester"],
+    "columns": {
+      "college": ["college", "college name", "institute", "institution"],
+      "branch": ["branch", "stream", "department"],
+      "year": ["year", "study year", "btech year"],
+      "semester": ["semester", "sem"]
+    },
+    "key": ["college", "branch", "year", "semester"]
+  },
+  "subjects": {
+    "filename": "subjects.csv",
+    "required": ["subject_code", "subject_name", "type"],
+    "columns": {
+      "subject_code": ["subject_code", "subject code", "code", "course code"],
+      "subject_name": ["subject_name", "subject name", "subject", "course name", "name"],
+      "type": ["type", "subject type", "theory/lab", "course type"],
+      "college": ["college", "college name", "institute"],
+      "branch": ["branch", "stream"],
+      "year": ["year", "study year"],
+      "semester": ["semester", "sem"]
+    },
+    "key": ["subject_code"]
+  },
+  "syllabus": {
+    "filename": "syllabus.csv",
+    "required": ["subject_code", "unit_no", "unit_title", "topic_code", "topic_name"],
+    "columns": {
+      "subject_code": ["subject_code", "subject code", "course code"],
+      "unit_no": ["unit_no", "unit no", "unit number", "unit"],
+      "unit_title": ["unit_title", "unit title", "unit name", "chapter"],
+      "topic_code": ["topic_code", "topic code", "topic id"],
+      "topic_name": ["topic_name", "topic name", "topic", "subtopic"]
+    },
+    "key": ["subject_code", "unit_no", "topic_code"]
+  },
+  "pyqs": {
+    "filename": "pyqs.csv",
+    "required": ["subject_code", "exam_year", "exam_type", "question_no", "question_text", "marks", "topic_code"],
+    "columns": {
+      "subject_code": ["subject_code", "subject code", "course code"],
+      "exam_year": ["exam_year", "year", "exam year", "paper year"],
+      "exam_type": ["exam_type", "exam type", "session", "term"],
+      "question_no": ["question_no", "question no", "question number", "q no", "number"],
+      "question_text": ["question_text", "question text", "question", "problem"],
+      "marks": ["marks", "mark", "weightage"],
+      "topic_code": ["topic_code", "topic code", "topic id"],
+      "category": ["category", "paper category"],
+      "college": ["college", "college name", "institute"]
+    },
+    "defaults": {
+      "category": "pyq",
+      "college": ""
+    },
+    "key": ["subject_code", "exam_year", "exam_type", "question_no", "category", "college"]
+  },
+  "deadlines": {
+    "filename": "deadlines.csv",
+    "required": ["title", "due_date"],
+    "columns": {
+      "title": ["title", "deadline", "assignment", "event", "task"],
+      "due_date": ["due_date", "due date", "deadline date", "date"],
+      "subject_code": ["subject_code", "subject code", "course code"],
+      "notes": ["notes", "description", "details"],
+      "type": ["type", "deadline type", "kind"]
+    },
+    "key": ["title", "due_date", "subject_code"]
+  },
+  "datesheet": {
+    "filename": "datesheet.csv",
+    "required": ["subject_code", "exam_type", "date"],
+    "columns": {
+      "subject_code": ["subject_code", "subject code", "course code"],
+      "exam_type": ["exam_type", "exam type", "session", "term"],
+      "date": ["date", "exam date", "paper date"],
+      "start_time": ["start_time", "start time", "time"]
+    },
+    "key": ["subject_code", "exam_type", "date"]
+  }
+}

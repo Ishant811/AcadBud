@@ -1,0 +1,62 @@
+/* settings */
+.settings-card {
+  padding: 20px;
+}
+.settings-card h2 {
+  font-size: 15px;
+  margin: 0 0 8px;
+}
+.settings-card > p {
+  font-size: 12px;
+}
+.settings-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  padding: 13px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+}
+.settings-row > span {
+  color: var(--text2);
+}
+.settings-row > b {
+  max-width: 65%;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.settings-row code {
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.theme-choice {
+  display: flex;
+  gap: 8px;
+  margin-top: 14px;
+}
+.theme-option {
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font-weight: 700;
+  font-size: 12px;
+}
+.theme-option.active {
+  border-color: var(--accent);
+  background: var(--accentsoft);
+  color: var(--accentink);
+}
+.health-dot {
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--red);
+  margin-right: 7px;
+}
+.health-dot.online {
+  background: var(--green);
+}

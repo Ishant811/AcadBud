@@ -1,0 +1,11 @@
+subject_code,unit_no,unit_title,topic_code,topic_name
+PHY101,1,Wave Optics,PHY101-U1-T1,Interference
+PHY101,1,Wave Optics,PHY101-U1-T2,Diffraction
+PHY101,1,Wave Optics,PHY101-U1-T3,Polarisation
+PHY101,2,Electrostatics,PHY101-U2-T1,Coulomb's Law
+PHY101,2,Electrostatics,PHY101-U2-T2,Gauss's Law
+MAT101,1,Matrices,MAT101-U1-T1,Rank of a Matrix
+MAT101,1,Matrices,MAT101-U1-T2,Eigenvalues and Eigenvectors
+MAT101,2,Calculus,MAT101-U2-T1,Taylor Series
+PHY102,1,Experiments,PHY102-U1-E1,Newton's Rings
+PHY102,1,Experiments,PHY102-U1-E2,Diffraction Grating

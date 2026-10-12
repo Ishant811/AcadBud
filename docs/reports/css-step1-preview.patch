@@ -1,0 +1,883 @@
+diff --git a/frontend/src/styles/base.css b/frontend/src/styles/base.css
+index 9b6c758..2d2e819 100644
+--- a/frontend/src/styles/base.css
++++ b/frontend/src/styles/base.css
+@@ -176,16 +176,6 @@ a {
+   color: var(--text);
+   font-size: 19px;
+ }
+-.notification-toggle i {
+-  position: absolute;
+-  width: 7px;
+-  height: 7px;
+-  border-radius: 50%;
+-  background: var(--red);
+-  right: 7px;
+-  top: 7px;
+-  border: 1px solid var(--surface);
+-}
+ .mobile-brand {
+   display: flex;
+   align-items: center;
+@@ -275,10 +265,6 @@ a {
+   background: var(--accent);
+   color: var(--onaccent);
+ }
+-.btn-yellow {
+-  background: var(--yellow);
+-  color: var(--onyellow);
+-}
+ .btn-quiet {
+   background: var(--surface2);
+   color: var(--text);
+diff --git a/frontend/src/styles/feature-auth-layout.css b/frontend/src/styles/feature-auth-layout.css
+index b0ed534..abe95b0 100644
+--- a/frontend/src/styles/feature-auth-layout.css
++++ b/frontend/src/styles/feature-auth-layout.css
+@@ -134,9 +134,6 @@
+     font-weight: 800;
+     letter-spacing: 0.13em;
+   }
+-  .secondary-label {
+-    margin-top: 25px;
+-  }
+   .side-nav {
+     display: grid;
+     gap: 4px;
+@@ -192,9 +189,6 @@
+     color: #ff9088;
+     font-size: 10px;
+   }
+-  .sidebar-spacer {
+-    flex: 1;
+-  }
+   .sidebar-footer {
+     display: flex;
+     align-items: center;
+@@ -242,11 +236,6 @@
+     background: transparent;
+     color: var(--ondark2);
+   }
+-  .sidebar-note {
+-    padding: 13px 8px 0;
+-    color: #77798a;
+-    font-size: 9px;
+-  }
+   .main-area {
+     margin-left: 238px;
+   }
+diff --git a/frontend/src/styles/feature-component-compat.css b/frontend/src/styles/feature-component-compat.css
+index ee110fe..14a5a57 100644
+--- a/frontend/src/styles/feature-component-compat.css
++++ b/frontend/src/styles/feature-component-compat.css
+@@ -8,9 +8,6 @@ textarea {
+     box-shadow 0.16s ease,
+     transform 0.16s ease;
+ }
+-.app-shell {
+-  background: var(--bg);
+-}
+ .sidebar {
+   box-shadow: 8px 0 28px rgba(15, 16, 30, 0.06);
+   border-right: 1px solid rgba(255, 255, 255, 0.06);
+@@ -127,18 +124,11 @@ textarea {
+   border-radius: 13px;
+   line-height: 1.5;
+ }
+-.alert-info {
+-  background: var(--accentsoft);
+-  color: var(--accentink);
+-}
+ /* all functional screens */
+ .ai-layout {
+   align-items: start;
+   gap: 18px;
+ }
+-.ai-task-panel {
+-  border-radius: 17px;
+-}
+ .plan-row {
+   transition:
+     background 0.16s ease,
+@@ -147,28 +137,10 @@ textarea {
+ .plan-row {
+   border-radius: 13px;
+ }
+-.progress-bar {
+-  border-radius: 999px;
+-  overflow: hidden;
+-}
+-.frequency-card {
+-  border-radius: 15px;
+-}
+-.question-card,
+-.question-row,
+-.bookmark-row,
+-.announcement-card,
+-.notification-row,
+-.import-job,
+-.candidate-card {
++.question-card, .announcement-card, .notification-row, .import-job {
+   border-radius: 15px;
+ }
+-.question-card {
+-  padding: 18px;
+-}
+-.question-card p,
+-.question-statement,
+-.candidate-text {
++.question-card p {
+   line-height: 1.75;
+ }
+ .plan-row {
+@@ -196,14 +168,9 @@ textarea {
+ .ai-task-tabs button {
+   border-radius: 12px;
+ }
+-.ai-result,
+-.ai-answer {
++.ai-result {
+   line-height: 1.8;
+ }
+-.import-dropzone {
+-  border-radius: 17px;
+-  border-style: dashed;
+-}
+ .settings-card {
+   padding: 23px;
+ }
+@@ -269,15 +236,6 @@ textarea {
+   min-width: 40px;
+   padding: 0;
+ }
+-.btn-ghost {
+-  background: transparent;
+-  color: var(--text);
+-}
+-.btn-outline {
+-  background: var(--surface);
+-  color: var(--text);
+-  border: 1px solid var(--line);
+-}
+ .btn-danger {
+   background: #b93636;
+   color: #fff;
+@@ -315,26 +273,14 @@ textarea {
+   font-weight: 800;
+   line-height: 1.3;
+ }
+-.ui-badge-default {
+-  background: var(--accentsoft);
+-  color: var(--accentink);
+-}
+ .ui-badge-secondary {
+   background: var(--surface2);
+   color: var(--text2);
+ }
+-.ui-badge-success {
+-  background: var(--greensoft);
+-  color: var(--green);
+-}
+ .ui-badge-warning {
+   background: #fff2d7;
+   color: #875400;
+ }
+-.ui-badge-destructive {
+-  background: var(--redsoft);
+-  color: var(--red);
+-}
+ .ui-badge-outline {
+   border: 1px solid var(--line);
+   color: var(--text2);
+@@ -347,10 +293,6 @@ textarea {
+   width: 100%;
+   height: 1px;
+ }
+-.ui-separator-vertical {
+-  width: 1px;
+-  align-self: stretch;
+-}
+ .mobile-nav {
+   box-shadow: 0 -8px 24px rgba(20, 20, 45, 0.06);
+ }
+@@ -432,9 +374,3 @@ textarea {
+   white-space: pre-wrap;
+   overflow-wrap: anywhere;
+ }
+-.question-options {
+-  display: grid;
+-  gap: 0.5rem;
+-  padding-left: 1.5rem;
+-  line-height: 1.5;
+-}
+diff --git a/frontend/src/styles/feature-navigation-layout.css b/frontend/src/styles/feature-navigation-layout.css
+index b16a813..4136ead 100644
+--- a/frontend/src/styles/feature-navigation-layout.css
++++ b/frontend/src/styles/feature-navigation-layout.css
+@@ -15,11 +15,6 @@
+   padding: 9px;
+   font-size: 11px;
+ }
+-.alert-info {
+-  border: 1px solid #b8c9f6;
+-  background: #eef3ff;
+-  color: #263e83;
+-}
+ .config-error-screen {
+   min-height: 100vh;
+   display: grid;
+diff --git a/frontend/src/styles/feature-onboarding-layout.css b/frontend/src/styles/feature-onboarding-layout.css
+index ef9d68b..beed66f 100644
+--- a/frontend/src/styles/feature-onboarding-layout.css
++++ b/frontend/src/styles/feature-onboarding-layout.css
+@@ -146,11 +146,6 @@
+   margin: 0;
+   font-size: 15px;
+ }
+-.divider-line {
+-  height: 1px;
+-  background: var(--line);
+-  margin: 24px 0;
+-}
+ @media (max-width: 760px) {
+   .admin-setup-grid {
+     grid-template-columns: 1fr;
+diff --git a/frontend/src/styles/feature-ui-foundation.css b/frontend/src/styles/feature-ui-foundation.css
+index d390732..e212d04 100644
+--- a/frontend/src/styles/feature-ui-foundation.css
++++ b/frontend/src/styles/feature-ui-foundation.css
+@@ -46,9 +46,6 @@ textarea:focus-visible {
+   padding-inline: 15px;
+   letter-spacing: -0.01em;
+ }
+-.btn-primary {
+-  box-shadow: 0 3px 8px color-mix(in srgb, var(--accent) 18%, transparent);
+-}
+ .btn-primary:hover {
+   box-shadow: 0 5px 14px color-mix(in srgb, var(--accent) 24%, transparent);
+ }
+@@ -57,9 +54,6 @@ textarea:focus-visible {
+   align-items: center;
+   gap: 6px;
+ }
+-.subject-progress-percent {
+-  flex: none;
+-}
+ @media (max-width: 600px) {
+   .planner-summary {
+     grid-template-columns: repeat(2, minmax(0, 1fr));
+@@ -83,34 +77,10 @@ textarea:focus-visible {
+   }
+ }
+ /* Small, dependency-free primitives follow shadcn's composition pattern; can be replaced by generated shadcn components without changing feature layouts. */
+-.btn-ghost {
+-  background: transparent;
+-  color: var(--text);
+-}
+-.btn-outline {
+-  background: var(--surface);
+-  color: var(--text);
+-  border: 1px solid var(--line);
+-}
+ .btn-danger {
+   background: var(--redsoft);
+   color: var(--red);
+ }
+-.ui-button-sm {
+-  min-height: 34px;
+-  padding-inline: 11px;
+-  font-size: 12px;
+-}
+-.ui-button-lg {
+-  min-height: 48px;
+-  padding-inline: 20px;
+-  font-size: 14px;
+-}
+-.ui-button-icon {
+-  width: 40px;
+-  min-width: 40px;
+-  padding: 0;
+-}
+ .ui-card {
+   display: flex;
+   flex-direction: column;
+@@ -128,12 +98,6 @@ textarea:focus-visible {
+   font-weight: 800;
+   letter-spacing: -0.025em;
+ }
+-.ui-card-description {
+-  margin: 0;
+-  color: var(--text2);
+-  font-size: 12px;
+-  line-height: 1.55;
+-}
+ .ui-card-content {
+   padding: 18px 22px 22px;
+ }
+diff --git a/frontend/src/styles/page-pyqs.css b/frontend/src/styles/page-pyqs.css
+index 00c7b1a..672bd50 100644
+--- a/frontend/src/styles/page-pyqs.css
++++ b/frontend/src/styles/page-pyqs.css
+@@ -30,9 +30,6 @@
+   border-radius: 10px;
+   object-fit: contain;
+ }
+-.pyq-category-switch {
+-  flex: none;
+-}
+ 
+ .pyq-page {
+   gap: 16px;
+diff --git a/frontend/src/styles/page-syllabus.css b/frontend/src/styles/page-syllabus.css
+index 3eae36d..6e3c5dc 100644
+--- a/frontend/src/styles/page-syllabus.css
++++ b/frontend/src/styles/page-syllabus.css
+@@ -348,28 +348,6 @@
+ .syllabus-course-header > .syllabus-course-actions {
+   grid-column: 3;
+ }
+-.progress-summary {
+-  display: grid;
+-  gap: 9px;
+-  margin: 13px 0;
+-  padding: 12px;
+-  border: 1px solid var(--line);
+-  border-radius: 14px;
+-  background: var(--bg);
+-}
+-.progress-summary > div:first-child {
+-  display: flex;
+-  align-items: center;
+-  justify-content: space-between;
+-  gap: 12px;
+-  color: var(--text2);
+-  font-size: 11px;
+-}
+-.progress-summary b {
+-  color: var(--text);
+-  font-size: 11px;
+-  font-variant-numeric: tabular-nums;
+-}
+ .progress-track {
+   height: 8px;
+   overflow: hidden;
+@@ -688,34 +666,6 @@
+     transform: rotate(360deg);
+   }
+ }
+-.topic-row-wrap {
+-  display: flex;
+-  align-items: center;
+-  gap: 8px;
+-  padding: 5px 10px 5px 14px;
+-  border-top: 1px solid var(--line);
+-  border-bottom: 0;
+-}
+-.topic-row-wrap .topic-row {
+-  display: flex;
+-  align-items: center;
+-  flex: 1;
+-  gap: 9px;
+-  min-width: 0;
+-  padding: 9px 4px;
+-  border: 0;
+-  border-radius: 11px;
+-  color: var(--text);
+-  background: transparent;
+-  text-align: left;
+-  cursor: pointer;
+-  transition:
+-    background 0.16s ease,
+-    color 0.16s ease;
+-}
+-.topic-row:hover {
+-  background: var(--surface2);
+-}
+ .topic-bullet {
+   width: 6px;
+   height: 6px;
+@@ -852,17 +802,6 @@
+     padding-inline: 12px;
+     font-size: 10px;
+   }
+-  .progress-summary > div:first-child {
+-    align-items: flex-start;
+-    flex-direction: column;
+-    gap: 4px;
+-  }
+-  .topic-row-wrap {
+-    flex-wrap: wrap;
+-  }
+-  .topic-row-wrap .topic-row {
+-    flex-basis: calc(100% - 96px);
+-  }
+   .topic-progress-toggle {
+     margin-left: auto;
+   }
+diff --git a/frontend/src/styles/shell.css b/frontend/src/styles/shell.css
+index aaa2cd4..7c5c6e4 100644
+--- a/frontend/src/styles/shell.css
++++ b/frontend/src/styles/shell.css
+@@ -236,9 +236,6 @@
+   background: var(--surface);
+   color: var(--red);
+ }
+-.sidebar-note {
+-  display: none;
+-}
+ .main-area {
+   min-width: 0;
+ }
+@@ -369,9 +366,6 @@
+   color: var(--text);
+   border-color: color-mix(in srgb, var(--accent) 24%, var(--line));
+ }
+-.notification-toggle i {
+-  background: var(--red);
+-}
+ .mobile-brand {
+   display: none;
+   align-items: center;
+@@ -424,11 +418,6 @@
+   color: var(--green);
+   border-color: color-mix(in srgb, var(--green) 16%, transparent);
+ }
+-.alert-info {
+-  background: var(--accentsoft);
+-  color: var(--accentink);
+-  border-color: color-mix(in srgb, var(--accent) 16%, transparent);
+-}
+ 
+ /* The five-destination mobile bar mirrors the Studia prototype. */
+ .mobile-nav {
+diff --git a/frontend/src/styles/theme-auth.css b/frontend/src/styles/theme-auth.css
+index c087c87..0d4a438 100644
+--- a/frontend/src/styles/theme-auth.css
++++ b/frontend/src/styles/theme-auth.css
+@@ -87,76 +87,6 @@
+   font-size: 14px;
+   line-height: 1.75;
+ }
+-.auth-art-card {
+-  width: min(100%, 380px);
+-  margin: 30px 0 25px;
+-  padding: 20px;
+-  border: 1px solid rgba(255, 255, 255, 0.15);
+-  border-radius: 18px;
+-  background: rgba(255, 252, 247, 0.1);
+-  box-shadow: 0 18px 55px rgba(0, 0, 0, 0.12);
+-  backdrop-filter: blur(12px);
+-}
+-.auth-art-card-top,
+-.auth-art-card-top span,
+-.auth-art-card-bottom,
+-.auth-art-card-bottom > span {
+-  display: flex;
+-  align-items: center;
+-}
+-.auth-art-card-top,
+-.auth-art-card-bottom {
+-  justify-content: space-between;
+-  gap: 12px;
+-}
+-.auth-art-card-top span {
+-  gap: 7px;
+-  color: var(--accent);
+-  font-size: 9px;
+-  font-weight: 800;
+-  letter-spacing: 0.1em;
+-}
+-.auth-art-card-top > i,
+-.auth-art-card-bottom > small {
+-  color: color-mix(in srgb, var(--auth-visual-text) 70%, transparent);
+-  font-size: 10px;
+-  font-style: normal;
+-}
+-.auth-art-card > strong {
+-  display: block;
+-  margin-top: 19px;
+-  color: var(--auth-visual-text);
+-  font-size: 17px;
+-}
+-.auth-art-progress {
+-  height: 7px;
+-  margin: 13px 0 18px;
+-  overflow: hidden;
+-  border-radius: 99px;
+-  background: rgba(255, 255, 255, 0.16);
+-}
+-.auth-art-progress i {
+-  display: block;
+-  width: 62%;
+-  height: 100%;
+-  border-radius: inherit;
+-  background: var(--accent);
+-}
+-.auth-art-card-bottom > span {
+-  gap: 8px;
+-  color: var(--auth-visual-text);
+-  font-size: 11px;
+-  font-weight: 700;
+-}
+-.auth-art-check {
+-  display: grid;
+-  width: 21px;
+-  height: 21px;
+-  place-items: center;
+-  border-radius: 7px;
+-  background: var(--accent);
+-  color: var(--onaccent);
+-}
+ .auth-points {
+   display: flex;
+   flex-wrap: wrap;
+diff --git a/frontend/src/styles/theme-dashboard.css b/frontend/src/styles/theme-dashboard.css
+index cb61c44..c46f9a8 100644
+--- a/frontend/src/styles/theme-dashboard.css
++++ b/frontend/src/styles/theme-dashboard.css
+@@ -52,12 +52,6 @@
+ .ad-eyebrow svg {
+   color: var(--accentink);
+ }
+-.ad-date-line {
+-  margin: 18px 0 0;
+-  color: var(--text2);
+-  font-size: 12px;
+-  font-weight: 600;
+-}
+ .ad-welcome h2 {
+   margin: 5px 0 0;
+   max-width: 720px;
+@@ -86,80 +80,6 @@
+ .ad-welcome-actions svg {
+   flex: none;
+ }
+-.ad-overall-progress {
+-  position: relative;
+-  align-self: stretch;
+-  display: flex;
+-  flex-direction: column;
+-  justify-content: center;
+-  min-width: 0;
+-  overflow: hidden;
+-  padding: 24px;
+-  border-radius: 24px;
+-  background: var(--accent);
+-  color: var(--onaccent);
+-}
+-.ad-progress-topline {
+-  display: flex;
+-  align-items: center;
+-  justify-content: space-between;
+-  gap: 10px;
+-  font-size: 10px;
+-  font-weight: 800;
+-  letter-spacing: 0.11em;
+-}
+-.ad-progress-value {
+-  position: relative;
+-  z-index: 1;
+-  margin-top: 16px;
+-  font-family: var(--font-display);
+-  font-size: clamp(60px, 6vw, 86px);
+-  font-weight: 800;
+-  letter-spacing: -0.075em;
+-  line-height: 0.98;
+-}
+-.ad-progress-value span {
+-  margin-left: 3px;
+-  font-size: 30px;
+-  letter-spacing: -0.04em;
+-}
+-.ad-progress-track {
+-  position: relative;
+-  z-index: 1;
+-  height: 8px;
+-  margin-top: 18px;
+-  overflow: hidden;
+-  border-radius: 999px;
+-  background: rgba(14, 16, 20, 0.2);
+-}
+-.ad-progress-track span {
+-  display: block;
+-  height: 100%;
+-  border-radius: inherit;
+-  background: #0e1014;
+-  transition: width 0.35s ease;
+-}
+-.ad-overall-progress p {
+-  position: relative;
+-  z-index: 1;
+-  margin: 10px 0 0;
+-  color: rgba(14, 16, 20, 0.76);
+-  font-size: 11px;
+-  font-weight: 600;
+-  line-height: 1.5;
+-}
+-.ad-progress-orbit {
+-  position: absolute;
+-  right: -12px;
+-  bottom: -28px;
+-  display: grid;
+-  place-items: center;
+-  width: 112px;
+-  height: 112px;
+-  border: 1px solid rgba(14, 16, 20, 0.16);
+-  border-radius: 50%;
+-  color: rgba(14, 16, 20, 0.22);
+-}
+ .ad-access-notice {
+   display: flex;
+   align-items: flex-start;
+diff --git a/frontend/src/styles/theme-deadlines.css b/frontend/src/styles/theme-deadlines.css
+index 9743ca5..e77715c 100644
+--- a/frontend/src/styles/theme-deadlines.css
++++ b/frontend/src/styles/theme-deadlines.css
+@@ -338,9 +338,6 @@
+   border-radius: 4px;
+ }
+ /* Deadline-specific layout formerly shared with the planner stylesheet. */
+-.deadline-form {
+-  padding: 20px;
+-}
+ .deadline-row {
+   transition:
+     background 0.16s ease,
+@@ -350,106 +347,6 @@
+   background: var(--surface);
+   border: 1px solid var(--line);
+ }
+-.deadline-row:hover {
+-  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+-}
+-.deadline-date {
+-  width: 43px;
+-  flex: none;
+-  display: grid;
+-  justify-items: center;
+-  gap: 2px;
+-  padding: 5px 0;
+-  border-radius: 8px;
+-  background: var(--surface2);
+-}
+-.deadline-date b {
+-  font-size: 17px;
+-}
+-.deadline-copy b {
+-  font-size: 13px;
+-  overflow-wrap: anywhere;
+-}
+-.deadline-status {
+-  font-size: 11px;
+-  font-weight: 700;
+-  color: var(--text2);
+-  white-space: nowrap;
+-}
+-.deadline-status.soon {
+-  color: var(--amber);
+-}
+-.deadline-summary-strip > div {
+-  display: grid;
+-  gap: 4px;
+-  padding: 12px 13px;
+-  border: 1px solid var(--line);
+-  border-radius: 12px;
+-  background: var(--surface2);
+-}
+-.deadline-summary-strip span {
+-  color: var(--text2);
+-  font-size: 10px;
+-  font-weight: 700;
+-}
+-.deadline-calendar-layout {
+-  display: grid;
+-  grid-template-columns: minmax(280px, 0.9fr) minmax(300px, 1.1fr);
+-  border-top: 1px solid var(--line);
+-}
+-.deadline-month-heading,
+-.deadline-month-heading > div,
+-.deadline-month-actions {
+-  display: flex;
+-  align-items: center;
+-}
+-.deadline-month-heading > div:first-child {
+-  gap: 8px;
+-  color: var(--ink);
+-}
+-.deadline-month-actions {
+-  gap: 5px;
+-}
+-.deadline-calendar-grid {
+-  display: grid;
+-  grid-template-columns: repeat(7, minmax(0, 1fr));
+-  gap: 3px;
+-}
+-.deadline-calendar-day.outside-month {
+-  color: var(--text2);
+-  opacity: 0.55;
+-}
+-.deadline-calendar-day.is-selected {
+-  background: var(--accent);
+-  color: var(--onaccent);
+-}
+-.deadline-calendar-day i {
+-  position: absolute;
+-  bottom: 4px;
+-  width: 4px;
+-  height: 4px;
+-  border-radius: 50%;
+-  background: var(--accent);
+-}
+-.deadline-agenda-heading {
+-  display: flex;
+-  justify-content: space-between;
+-  align-items: baseline;
+-  gap: 12px;
+-  min-height: 31px;
+-  margin-bottom: 5px;
+-}
+-.deadline-agenda-heading small {
+-  color: var(--text2);
+-  font-size: 10px;
+-}
+-.deadline-day-agenda .empty-state {
+-  padding: 30px 10px;
+-}
+-.is-done .deadline-copy b {
+-  text-decoration: line-through;
+-  color: var(--text2);
+-}
+ .is-done .deadline-copy b {
+   text-decoration: line-through;
+   color: var(--text2);
+diff --git a/frontend/src/styles/theme-foundation.css b/frontend/src/styles/theme-foundation.css
+index 3bd452e..8d9dd08 100644
+--- a/frontend/src/styles/theme-foundation.css
++++ b/frontend/src/styles/theme-foundation.css
+@@ -1,10 +1,5 @@
+ /* Shared legacy page surfaces now inherit the same design language. */
+-.panel,
+-.subject-list-panel,
+-.syllabus-panel,
+-.question-card,
+-.deadline-panel,
+-.settings-card {
++.panel, .subject-list-panel, .syllabus-panel, .question-card, .settings-card {
+   border-color: var(--line);
+   border-radius: 17px;
+   background: var(--surface);
+@@ -65,9 +60,6 @@
+     text-overflow: ellipsis;
+     white-space: nowrap;
+   }
+-  .notification-toggle {
+-    display: none;
+-  }
+ }
+ @media (max-width: 540px) {
+   .topbar {
+@@ -91,10 +83,6 @@
+   .top-actions {
+     gap: 5px;
+   }
+-  .theme-toggle {
+-    width: 36px;
+-    height: 36px;
+-  }
+   .content-area {
+     padding-inline: 12px;
+   }
+@@ -315,18 +303,6 @@
+   align-items: center;
+   width: 100%;
+ }
+-.ui-select {
+-  appearance: none;
+-  width: 100%;
+-  min-width: 0;
+-  height: 42px;
+-  border: 1px solid var(--line);
+-  border-radius: 11px;
+-  background: var(--surface);
+-  color: var(--text);
+-  padding: 0 36px 0 12px;
+-  font-size: 13px;
+-}
+ .ui-select-chevron {
+   position: absolute;
+   right: 12px;
+diff --git a/frontend/src/styles/theme-onboarding.css b/frontend/src/styles/theme-onboarding.css
+index a6bb1c1..d9cf250 100644
+--- a/frontend/src/styles/theme-onboarding.css
++++ b/frontend/src/styles/theme-onboarding.css
+@@ -205,9 +205,6 @@
+   .onboarding-art {
+     min-height: 300px;
+   }
+-  .onboarding-content-inner {
+-    width: min(100%, 500px);
+-  }
+ }
+ @media (max-height: 740px) and (max-width: 899px) {
+   .auth-content {
+diff --git a/frontend/src/styles/theme-page-polish.css b/frontend/src/styles/theme-page-polish.css
+index 8150148..2564762 100644
+--- a/frontend/src/styles/theme-page-polish.css
++++ b/frontend/src/styles/theme-page-polish.css
+@@ -125,9 +125,6 @@
+   .ad-welcome {
+     grid-template-columns: minmax(0, 1fr);
+   }
+-  .ad-overall-progress {
+-    min-height: 210px;
+-  }
+   .ad-action-grid {
+     grid-template-columns: minmax(0, 1fr);
+   }
+@@ -155,14 +152,6 @@
+     padding-inline: 13px;
+     font-size: 11px;
+   }
+-  .ad-overall-progress {
+-    min-height: 190px;
+-    padding: 21px;
+-    border-radius: 22px;
+-  }
+-  .ad-progress-value {
+-    font-size: 65px;
+-  }
+   .ad-section-heading {
+     align-items: flex-start;
+   }
+diff --git a/frontend/src/styles/theme-question-bank.css b/frontend/src/styles/theme-question-bank.css
+index f48ead4..f87d906 100644
+--- a/frontend/src/styles/theme-question-bank.css
++++ b/frontend/src/styles/theme-question-bank.css
+@@ -491,9 +491,6 @@
+ .platform-admin-page .settings-card h2 {
+   scroll-margin-top: 100px;
+ }
+-.admin-section-anchor {
+-  scroll-margin-top: 100px;
+-}
+ .platform-admin-page .admin-setup-grid .admin-invite-form {
+   border-color: var(--line);
+   border-radius: 17px;
+diff --git a/frontend/src/styles/theme-shell.css b/frontend/src/styles/theme-shell.css
+index bd0c64f..bb0eccf 100644
+--- a/frontend/src/styles/theme-shell.css
++++ b/frontend/src/styles/theme-shell.css
+@@ -465,12 +465,7 @@
+ .ui-card-content {
+   padding: 20px 22px;
+ }
+-.ui-input,
+-.ui-textarea,
+-.ui-select,
+-input:not([type="checkbox"]),
+-select,
+-textarea {
++.ui-input, .ui-textarea, input:not([type="checkbox"]), select, textarea {
+   border-radius: 14px;
+ }
+ .ui-select-wrap { position: relative; display: block; width: 100%; min-width: 0; }

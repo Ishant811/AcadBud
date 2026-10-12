@@ -1,0 +1,24 @@
+[Unit]
+Description=AcadBud FastAPI service
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=acadbud
+Group=acadbud
+WorkingDirectory=/opt/acadbud/backend
+EnvironmentFile=/etc/acadbud/api.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/acadbud/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/acadbud /opt/acadbud/backend/uploads
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

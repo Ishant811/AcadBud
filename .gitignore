@@ -1,0 +1,43 @@
+# Secrets and local environment
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Local database and uploads (do not commit production data)
+*.db
+uploads/
+
+# Node
+node_modules/
+dist/
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store
+
+# Generated archives and runtime artifacts
+*.zip
+*.log
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+frontend/.vite/
+frontend/.css-step1-preview/
+
+# Additional local secrets and deployment artifacts
+*.pem
+*.key
+*.p12
+*.pfx
+secrets/
+private/
+backend/private_pdf_imports/

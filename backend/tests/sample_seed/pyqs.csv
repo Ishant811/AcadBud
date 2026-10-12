@@ -1,0 +1,16 @@
+subject_code,exam_year,exam_type,question_no,question_text,marks,topic_code,category,college
+PHY101,2023,end-sem,1a,Define interference of light,2,PHY101-U1-T1,pyq,
+PHY101,2023,end-sem,2a,Explain Young's double slit experiment,5,PHY101-U1-T1,pyq,
+PHY101,2023,end-sem,3a,State Huygens principle,2,PHY101-U1-T2,pyq,
+PHY101,2024,mid-sem,1a,Derive the condition for constructive interference,5,PHY101-U1-T1,pyq,
+PHY101,2024,mid-sem,2a,What is single slit diffraction,3,PHY101-U1-T2,pyq,
+PHY101,2024,end-sem,2b,Explain Newton's rings,5,PHY101-U1-T1,pyq,
+PHY101,2024,end-sem,4a,State Coulomb's law,2,PHY101-U2-T1,pyq,
+PHY101,2025,mid-sem,3a,Define polarisation of light,2,PHY101-U1-T3,pyq,
+PHY101,2025,end-sem,5a,Derive the electric field of a point charge,5,PHY101-U2-T1,pyq,
+PHY101,2025,end-sem,6a,State Gauss's law,2,PHY101-U2-T2,pyq,
+MAT101,2024,end-sem,1a,Find the rank of the given matrix,5,MAT101-U1-T1,pyq,
+MAT101,2025,end-sem,2a,Find the eigenvalues of the given matrix,5,MAT101-U1-T2,pyq,
+PHY101,2025,class-test,1a,Explain interference with an example,3,PHY101-U1-T1,practice,Sample Institute
+PHY101,2025,class-test,2a,Define diffraction,2,PHY101-U1-T2,practice,Sample Institute
+PHY101,2024,quiz,1a,State Coulomb's law,1,PHY101-U2-T1,practice,Another College
