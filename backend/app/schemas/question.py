@@ -1,12 +1,30 @@
+import json
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import (
+    BaseModel, ConfigDict, Field, field_validator, model_validator
+)
 
 from app.core.constants import EXAM_TYPES, QUESTION_CATEGORIES, pattern_of
 from app.services.images import IMAGE_NAME_PATTERN
 
 
 QuestionType = Literal["descriptive", "single_choice", "multiple_choice", "numerical", "matrix"]
+
+
+def _parse_legacy_json_list(value):
+    """Normalize legacy JSON-encoded strings from database records."""
+    if not isinstance(value, str):
+        return value
+
+    raw = value.strip()
+    if raw.lower() == "null":
+        return None
+
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError as exc:
+        raise ValueError("Expected a valid JSON array or null") from exc
 
 
 class QuestionOption(BaseModel):
@@ -37,6 +55,11 @@ class QuestionOut(BaseModel):
     matrix_data: list[list[str]] | None = None
     content_blocks: list[dict[str, Any]] | None = None
 
+    @field_validator('options', 'matrix_data', 'content_blocks', mode='before')
+    @classmethod
+    def parse_legacy_structured_fields(cls, value):
+        return _parse_legacy_json_list(value)
+
 
 class QuestionOptionPublic(BaseModel):
     key: str
@@ -62,6 +85,11 @@ class QuestionPublicOut(BaseModel):
     question_type: QuestionType = "descriptive"
     options: list[QuestionOptionPublic] | None = None
     matrix_data: list[list[str]] | None = None
+
+    @field_validator('options', 'matrix_data', mode='before')
+    @classmethod
+    def parse_legacy_structured_fields(cls, value):
+        return _parse_legacy_json_list(value)
 
 
 def validate_structured_fields(question_type: str, options, matrix_data) -> None:
