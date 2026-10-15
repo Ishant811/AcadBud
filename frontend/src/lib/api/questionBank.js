@@ -2,6 +2,7 @@ const json = (method, body) => ({ method, body: JSON.stringify(body) });
 
 export function createQuestionBankApi(api) {
   return {
+    listSubjects: () => api("/subjects"),
     getSubjectSyllabus: (subjectId) => api(`/subjects/${subjectId}/syllabus`),
     listQuestions: (params) => api(`/questions?${params.toString()}`),
     uploadImage: (body) => api("/images", { method: "POST", body }),

@@ -14,7 +14,7 @@ from app.models import ClassMembership, College, Cohort, PlatformAdmin, Program,
 from app.routers.syllabus_versions import (
     add_canonical_subject_structure, add_version_subject, add_version_unit, add_version_topic,
     create_syllabus_version, get_my_selected_syllabus, list_all_versions_for_admin,
-    publish_syllabus_version, select_syllabus_for_cohort,
+    publish_syllabus_version, select_syllabus_for_cohort, sync_canonical_subject_structure,
     update_topic_override,
 )
 from app.schemas.syllabus_version import (
@@ -72,6 +72,19 @@ class SyllabusVersionApiTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as error:
             publish_syllabus_version(version.id, self.admin, self.db)
         self.assertEqual(error.exception.status_code, 422)
+
+    def test_draft_subject_sync_adds_new_canonical_units_and_topics(self):
+        draft = create_syllabus_version(SyllabusVersionCreate(code="SYNC-2026", title="Sync draft", academic_year="2026-2027"), self.admin, self.db)
+        add_canonical_subject_structure(draft.id, VersionSubjectCreate(subject_id=self.subject.id, position=1), self.admin, self.db)
+        new_unit = Unit(subject_id=self.subject.id, number=2, title="Diffraction")
+        self.db.add(new_unit); self.db.flush()
+        self.db.add(Topic(unit_id=new_unit.id, code="PHY101-U2-T1", name="Diffraction grating")); self.db.commit()
+        result = sync_canonical_subject_structure(draft.id, self.subject.id, self.admin, self.db)
+        self.assertEqual(result["units_added"], 1)
+        self.assertEqual(result["topics_added"], 1)
+        again = sync_canonical_subject_structure(draft.id, self.subject.id, self.admin, self.db)
+        self.assertEqual(again["units_added"], 0)
+        self.assertEqual(again["topics_added"], 0)
 
     def test_version_selection_and_read_apply_college_topic_override(self):
         version, _, version_unit = self.build_published_version()

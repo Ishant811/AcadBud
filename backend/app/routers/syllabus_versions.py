@@ -113,6 +113,52 @@ def add_canonical_subject_structure(version_id: int, body: VersionSubjectCreate,
         raise
 
 
+@router.post("/admin/syllabus-versions/{version_id}/canonical-subjects/{subject_id}/sync")
+def sync_canonical_subject_structure(version_id: int, subject_id: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    """Add canonical units/topics missing from an existing draft's subject tree without overwriting its order or overrides."""
+    _version_is_draft(db, version_id)
+    subject = db.get(Subject, subject_id)
+    if subject is None:
+        raise HTTPException(status_code=404, detail="Subject not found")
+    version_subject = db.scalars(select(SyllabusVersionSubject).where(
+        SyllabusVersionSubject.syllabus_version_id == version_id,
+        SyllabusVersionSubject.subject_id == subject_id,
+    )).first()
+    if version_subject is None:
+        raise HTTPException(status_code=404, detail="Add this subject to the draft before syncing its units/topics")
+    units = list(db.scalars(select(Unit).where(Unit.subject_id == subject_id).order_by(Unit.number, Unit.id)))
+    existing_units = list(db.scalars(select(SyllabusVersionUnit).where(SyllabusVersionUnit.version_subject_id == version_subject.id)))
+    existing_by_unit = {item.unit_id: item for item in existing_units}
+    next_unit_position = max((item.position for item in existing_units), default=0) + 1
+    units_added = 0
+    topics_added = 0
+    try:
+        for unit in units:
+            version_unit = existing_by_unit.get(unit.id)
+            if version_unit is None:
+                version_unit = SyllabusVersionUnit(version_subject_id=version_subject.id, unit_id=unit.id, position=next_unit_position)
+                next_unit_position += 1
+                db.add(version_unit); db.flush()
+                existing_by_unit[unit.id] = version_unit
+                units_added += 1
+            existing_topics = list(db.scalars(select(SyllabusVersionTopic).where(SyllabusVersionTopic.version_unit_id == version_unit.id)))
+            topic_ids = {item.topic_id for item in existing_topics}
+            next_topic_position = max((item.position for item in existing_topics), default=0) + 1
+            canonical_topics = list(db.scalars(select(Topic).where(Topic.unit_id == unit.id).order_by(Topic.id)))
+            for topic in canonical_topics:
+                if topic.id in topic_ids:
+                    continue
+                db.add(SyllabusVersionTopic(version_unit_id=version_unit.id, topic_id=topic.id, position=next_topic_position))
+                next_topic_position += 1
+                topics_added += 1
+        db.add(AuditEvent(actor_user_id=user.id, action="syllabus_version.canonical_subject_synced", resource_type="syllabus_version", resource_id=str(version_id), event_data={"subject_id": subject_id, "units_added": units_added, "topics_added": topics_added}))
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="The draft could not be synchronized due to conflicting syllabus positions") from exc
+    return {"subject_id": subject_id, "units_added": units_added, "topics_added": topics_added}
+
+
 @router.post("/admin/syllabus-version-subjects/{version_subject_id}/units", status_code=201)
 def add_version_unit(version_subject_id: int, body: VersionUnitCreate, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     item = db.get(SyllabusVersionSubject, version_subject_id)

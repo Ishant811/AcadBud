@@ -7,6 +7,7 @@ export default function QuestionAuthoringForm({
   topics,
   topicOpen,
   setTopicOpen,
+  refreshTopics,
   topicSearch,
   setTopicSearch,
   activeTopicIndex,
@@ -69,6 +70,9 @@ export default function QuestionAuthoringForm({
                 setTopicSearch("");
                 setTopicOpen(true);
                 setActiveTopicIndex(0);
+                // Refresh when the picker opens so topics added in Curriculum
+                // Manager are available without a full-page reload.
+                refreshTopics?.();
               }}
               onChange={(event) => {
                 const value = event.target.value;

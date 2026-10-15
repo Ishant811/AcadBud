@@ -7,6 +7,19 @@ export function createAdminApi(api) {
     listCohorts: () => api("/admin/cohorts"),
     createCohort: (body) => api("/admin/cohorts", json("POST", body)),
     listSubjects: () => api("/subjects"),
+    getSubjectSyllabus: (subjectId) => api(`/subjects/${subjectId}/syllabus`),
+    createSubject: (body) => api("/subjects", json("POST", body)),
+    updateSubject: (subjectId, body) => api(`/subjects/${subjectId}`, json("PATCH", body)),
+    deleteSubject: (subjectId) => api(`/subjects/${subjectId}`, { method: "DELETE" }),
+    listPrograms: () => api("/programs"),
+    createProgram: (body) => api("/programs", json("POST", body)),
+    createUnit: (subjectId, body) => api(`/subjects/${subjectId}/units`, json("POST", body)),
+    updateUnit: (unitId, body) => api(`/units/${unitId}`, json("PATCH", body)),
+    deleteUnit: (unitId) => api(`/units/${unitId}`, { method: "DELETE" }),
+    createTopic: (unitId, body) => api(`/units/${unitId}/topics`, json("POST", body)),
+    updateTopic: (topicId, body) => api(`/topics/${topicId}`, json("PATCH", body)),
+    deleteTopic: (topicId) => api(`/topics/${topicId}`, { method: "DELETE" }),
+    importCurriculumCsv: (file) => { const body = new FormData(); body.append("file", file); return api("/admin/curriculum/import-csv", { method: "POST", body }); },
     listInvitations: () => api("/admin/invitations"),
     createInvitation: (body) => api("/admin/invitations", json("POST", body)),
     revokeInvitation: (id) =>
@@ -52,6 +65,8 @@ export function createAdminApi(api) {
         `/admin/syllabus-versions/${versionId}/canonical-subjects`,
         json("POST", body),
       ),
+    syncCanonicalSubject: (versionId, subjectId) =>
+      api(`/admin/syllabus-versions/${versionId}/canonical-subjects/${subjectId}/sync`, { method: "POST" }),
     publishSyllabusVersion: (versionId) =>
       api(`/admin/syllabus-versions/${versionId}/publish`, {
         method: "POST",
