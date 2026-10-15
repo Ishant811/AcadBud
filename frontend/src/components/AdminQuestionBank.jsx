@@ -47,8 +47,14 @@ export default function AdminQuestionBank({ questionBankApi, subjects }) {
   const [csvBusy, setCsvBusy] = useState(false);
 
   const loadTopics = useCallback(async () => {
-    const syllabi = await Promise.all(
-      subjects.map(async (subject) => {
+    // Fetch the current canonical subject catalogue instead of relying only on
+    // the parent page's possibly stale subjects prop. Draft publication status
+    // is intentionally irrelevant to admin question authoring.
+    const currentSubjects = typeof questionBankApi.listSubjects === "function"
+      ? await questionBankApi.listSubjects()
+      : subjects;
+    const results = await Promise.allSettled(
+      currentSubjects.map(async (subject) => {
         const syllabus = await questionBankApi.getSubjectSyllabus(subject.id);
         return (syllabus.units || []).flatMap((unit) =>
           (unit.topics || []).map((topic) => ({
@@ -62,8 +68,23 @@ export default function AdminQuestionBank({ questionBankApi, subjects }) {
         );
       }),
     );
-    return syllabi.flat();
+    const failed = results.filter((result) => result.status === "rejected");
+    const topics = results.flatMap((result) => result.status === "fulfilled" ? result.value : []);
+    if (failed.length && topics.length === 0) {
+      throw failed[0].reason;
+    }
+    return topics;
   }, [questionBankApi, subjects]);
+
+  const refreshTopics = useCallback(async () => {
+    try {
+      const data = await loadTopics();
+      setTopics(data);
+      setError("");
+    } catch (e) {
+      setError(`Could not load canonical topics: ${e.message}`);
+    }
+  }, [loadTopics]);
 
   const loadQuestions = useCallback(async () => {
     const query = new URLSearchParams({ limit: "100" });
@@ -369,10 +390,12 @@ export default function AdminQuestionBank({ questionBankApi, subjects }) {
       </details>
       <QuestionAuthoringForm
         form={form}
+        setForm={setForm}
         selectedTopic={selectedTopic}
         topics={topics}
         topicOpen={topicOpen}
         setTopicOpen={setTopicOpen}
+        refreshTopics={refreshTopics}
         topicSearch={topicSearch}
         setTopicSearch={setTopicSearch}
         activeTopicIndex={activeTopicIndex}

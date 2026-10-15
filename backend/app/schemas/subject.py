@@ -23,3 +23,10 @@ class SubjectCreate(BaseModel):
 
 class SubjectSyllabusOut(SubjectOut):
     units: list[UnitOut]
+
+
+class SubjectUpdate(BaseModel):
+    program_id: int | None = Field(default=None, gt=0)
+    code: str | None = Field(default=None, min_length=1, max_length=20)
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    type: str | None = Field(default=None, pattern=pattern_of(SUBJECT_TYPES))

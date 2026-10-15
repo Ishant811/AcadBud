@@ -5,6 +5,7 @@ import { formatDateTime } from "@/lib/format.js";
 import { QuestionContributorManager } from "@/features/admin/components/QuestionContributorManager.jsx";
 import { UserAccessManager } from "@/features/admin/components/UserAccessManager.jsx";
 import { SyllabusAdminPanel } from "@/features/admin/components/SyllabusAdminPanel.jsx";
+import { CurriculumCatalogueManager } from "@/features/admin/components/CurriculumCatalogueManager.jsx";
 
 export function SettingsPage({
   mode = "settings",
@@ -339,7 +340,7 @@ export function SettingsPage({
             ["access-policy", "Registration policy"],
             ["requests", "Class access"],
             ["institutions", "Institutions"],
-            ["syllabus", "Syllabus"],
+            ["syllabus", "Curriculum Manager"],
             ["users", "Users & access"],
             ["contributors", "Contributors"],
             ["invitations", "Invitations"],
@@ -618,10 +619,13 @@ export function SettingsPage({
           </div>
         </section>}
         {adminSection === "syllabus" && <section className="panel settings-card admin-section-panel" id="admin-syllabus">
+          <CurriculumCatalogueManager adminApi={adminApi} initialSubjects={subjects} onCatalogueChanged={setSubjects} />
+          <div className="curriculum-version-divider"><span /> <b>Publishing & cohort assignment</b> <span /></div>
           <SyllabusAdminPanel
-            adminApi={adminApi}
-            subjects={subjects}
-            cohorts={cohorts}
+          adminApi={adminApi}
+          subjects={subjects}
+          cohorts={cohorts}
+          colleges={colleges}
           />
         </section>}
         {adminSection === "users" && <UserAccessManager

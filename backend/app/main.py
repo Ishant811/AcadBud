@@ -31,6 +31,7 @@ from app.routers import (
     questions,
     subjects,
     topics,
+    units,
     syllabus_versions,
 )
 
@@ -82,6 +83,8 @@ app.include_router(announcements.router)
 app.include_router(admin_scopes.router)
 app.include_router(notifications.router)
 app.include_router(subjects.router)
+app.include_router(subjects.admin_router)
+app.include_router(units.router)
 app.include_router(topics.router)
 app.include_router(search.router)
 app.include_router(syllabus_versions.router)
