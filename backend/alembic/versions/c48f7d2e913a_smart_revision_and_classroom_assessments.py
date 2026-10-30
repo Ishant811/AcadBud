@@ -80,7 +80,7 @@ def upgrade() -> None:
     op.drop_index("uq_quiz_attempts_one_active_per_user", table_name="quiz_attempts")
     op.drop_index("ix_quiz_attempts_user_status", table_name="quiz_attempts")
     op.drop_index("ix_quiz_attempts_user_started", table_name="quiz_attempts")
-    with op.batch_alter_table("quiz_attempts", recreate="always") as batch_op:
+    with op.batch_alter_table("quiz_attempts") as batch_op:
         batch_op.add_column(sa.Column("assessment_id", sa.Integer(), nullable=True))
         batch_op.create_foreign_key(
             "fk_quiz_attempts_assessment_id_classroom_assessments",
@@ -101,7 +101,7 @@ def downgrade() -> None:
     op.drop_index("ix_quiz_attempts_assessment_user", table_name="quiz_attempts")
     op.drop_index("ix_quiz_attempts_user_status", table_name="quiz_attempts")
     op.drop_index("ix_quiz_attempts_user_started", table_name="quiz_attempts")
-    with op.batch_alter_table("quiz_attempts", recreate="always") as batch_op:
+    with op.batch_alter_table("quiz_attempts") as batch_op:
         batch_op.drop_constraint("fk_quiz_attempts_assessment_id_classroom_assessments", type_="foreignkey")
         batch_op.drop_column("assessment_id")
     op.create_index("ix_quiz_attempts_user_started", "quiz_attempts", ["user_id", "started_at"])
