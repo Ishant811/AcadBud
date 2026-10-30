@@ -272,7 +272,7 @@ export default function FreshQuestionBank({ workspace }) {
               setError(imageError.message || "The question was created, but its image could not be attached.");
               return;
             }
-            throw new Error("The question may have been created, but the server did not return its ID and the image could not be attached. Check the catalogue before retrying to avoid a duplicate.");
+            throw new Error("The question may have been created, but the server did not return its ID and the image could not be attached. Check the catalogue before retrying to avoid a duplicate.", { cause: imageError });
           }
         }
         successMessage = `Question #${created.id ?? "record"} created.`;

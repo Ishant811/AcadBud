@@ -159,6 +159,76 @@ class SecurityHttpContractTests(unittest.TestCase):
         topic_ids = [topic["id"] for unit in response.json()["units"] for topic in unit["topics"]]
         self.assertEqual(topic_ids, [self.other_topic.id])
 
+    def test_onboarding_preview_lists_only_subjects_in_its_selected_published_syllabus(self):
+        # This student has completed study-context selection but is still
+        # awaiting class membership. The selected syllabus is available as a
+        # read-only preview, so its subject names must appear in /subjects.
+        private_unit = Unit(subject_id=self.hidden_subject.id, number=1, title="Private unit")
+        self.db.add(private_unit)
+        self.db.flush()
+        private_topic = Topic(unit_id=private_unit.id, code="HTTP999-U1-T1", name="Private preview topic")
+        self.db.add(private_topic)
+        self.db.flush()
+        version_subject = SyllabusVersionSubject(
+            syllabus_version_id=self.restricted_version.id,
+            subject_id=self.hidden_subject.id,
+            position=2,
+        )
+        self.db.add(version_subject)
+        self.db.flush()
+        version_unit = SyllabusVersionUnit(version_subject_id=version_subject.id, unit_id=private_unit.id, position=1)
+        self.db.add(version_unit)
+        self.db.flush()
+        self.db.add(SyllabusVersionTopic(version_unit_id=version_unit.id, topic_id=private_topic.id, position=1))
+        self.db.add(StudentStudyProfile(
+            user_id=self.unscoped_student.id,
+            college_id=self.college_a.id,
+            cohort_id=self.cohort_a.id,
+            setup_complete=True,
+        ))
+        self.db.commit()
+        self.current_user[0] = self.unscoped_student
+
+        # This is the exact endpoint the active Subjects/Syllabus Studio
+        # frontend calls first for a selected cohort.
+        cohort_catalogue = self.client.get("/me/syllabus", params={"cohort_id": self.cohort_a.id})
+        self.assertEqual(cohort_catalogue.status_code, 200, cohort_catalogue.text)
+        self.assertIn(self.hidden_subject.id, {item["id"] for item in cohort_catalogue.json()["subjects"]})
+
+        response = self.client.get("/subjects")
+        self.assertEqual(response.status_code, 200, response.text)
+        subject_ids = {item["id"] for item in response.json()}
+        self.assertIn(self.hidden_subject.id, subject_ids)
+
+        preview = self.client.get(
+            f"/subjects/{self.hidden_subject.id}/syllabus",
+            params={"cohort_id": self.cohort_a.id},
+        )
+        self.assertEqual(preview.status_code, 200, preview.text)
+        self.assertEqual(preview.json()["units"][0]["topics"][0]["id"], private_topic.id)
+
+        # Preview permission is syllabus-only; it must not silently grant
+        # access to private class questions before membership approval.
+        questions = self.client.get(f"/topics/{private_topic.id}/questions")
+        self.assertEqual(questions.status_code, 404, questions.text)
+
+    def test_active_membership_without_study_profile_still_lists_its_subjects(self):
+        legacy_student = User(email="membership-only@http.test", password_hash="x", college_id=None)
+        self.db.add(legacy_student)
+        self.db.flush()
+        self.db.add(ClassMembership(
+            user_id=legacy_student.id,
+            cohort_id=self.cohort_a.id,
+            role="student",
+            is_active=True,
+        ))
+        self.db.commit()
+        self.current_user[0] = legacy_student
+
+        response = self.client.get("/subjects")
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertIn(self.subject.id, {item["id"] for item in response.json()})
+
     def test_college_admin_syllabus_view_requires_explicit_granted_cohort_context(self):
         self.current_user[0] = self.college_admin
         own = self.client.get(f"/subjects/{self.subject.id}/syllabus", params={"cohort_id": self.cohort_a.id})

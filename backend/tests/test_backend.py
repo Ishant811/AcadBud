@@ -106,7 +106,7 @@ class SeedProblemTests(unittest.TestCase):
         engine = make_engine()
         with tempfile.TemporaryDirectory() as folder:
             for name, content in files.items():
-                (Path(folder) / f"{name}.csv").write_text(content)
+                (Path(folder) / f"{name}.csv").write_text(content, encoding="utf-8", newline="")
             with Session(engine) as session:
                 reports = {r.name: r for r in run_all(session, Path(folder))}
                 counts = {

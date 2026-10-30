@@ -12,7 +12,7 @@ test("classroom assessment UI has explicit student and assigned-faculty flows", 
   assert.match(source, /assessment\.status === "draft"/);
   assert.match(source, /assessment\.status === "published"/);
   assert.match(source, /api\.results\(assessment\.id\)/);
-  assert.match(source, /\[\"submitted\", \"timed_out\"\]\.includes\(latest\.status\)/);
+  assert.match(source, /\["submitted", "timed_out"\]\.includes\(latest\.status\)/);
   assert.match(source, /navigate\(`\/quiz-lab\/\$\{encodeURIComponent\(attemptId\)\}`\)/);
   assert.match(source, /context\?\.faculty_assignments/);
 });

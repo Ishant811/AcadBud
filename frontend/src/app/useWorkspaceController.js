@@ -13,6 +13,7 @@ import { createSearchApi } from "../lib/api/search.js";
 import { createStudyApi } from "../lib/api/study.js";
 import { createWorkspaceApi } from "../lib/api/workspace.js";
 import { useStudyWorkspace } from "../features/syllabus/useStudyWorkspace.js";
+import { getCohortOptions } from "./cohortOptions.js";
 import { useWorkspaceCollections } from "./useWorkspaceCollections.js";
 import { useWorkspaceSearch } from "./useWorkspaceSearch.js";
 import { useWorkspaceShell } from "./useWorkspaceShell.js";
@@ -301,24 +302,7 @@ export function useWorkspaceController() {
     };
   }, [token, refreshContext]);
 
-  const cohortOptions = useMemo(() => {
-    const all = [
-      ...(context?.classes || []),
-      ...(context?.faculty_assignments || []),
-    ];
-    if (!all.length && context?.student_selection?.cohort_id) {
-      all.push({
-        cohort_id: context.student_selection.cohort_id,
-        college_name: context.student_selection.college_name,
-        branch: context.student_selection.branch,
-        admission_year: context.student_selection.admission_year,
-        is_discovery_selection: true,
-      });
-    }
-    return [
-      ...new Map(all.map((item) => [String(item.cohort_id), item])).values(),
-    ];
-  }, [context]);
+  const cohortOptions = useMemo(() => getCohortOptions(context), [context]);
 
   const activeCohortId = cohortOptions.some(
     (item) => String(item.cohort_id) === String(selectedCohortId),

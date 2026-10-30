@@ -29,20 +29,31 @@ def public_topic_ids(db: Session) -> set[int]:
     return set(rows)
 
 
-def selected_student_topic_ids(db: Session, user: User | None) -> set[int]:
+def _active_student_cohort_id(db: Session, user: User | None) -> int | None:
+    """Resolve the student's active cohort without relying on legacy profile fields.
+
+    An active ClassMembership is the access grant and takes precedence over
+    the discovery-only study profile. Older accounts that have a valid
+    membership but no StudentStudyProfile still resolve to their one active
+    cohort. The database permits one membership per user; if corrupt data
+    produces multiple active scopes, this helper fails closed.
+    """
     if user is None:
-        return set()
-    profile = db.get(StudentStudyProfile, user.id)
-    if profile is None or profile.cohort_id is None:
-        return set()
-    membership = db.scalars(select(ClassMembership.id).where(
+        return None
+    memberships = list(db.scalars(select(ClassMembership.cohort_id).where(
         ClassMembership.user_id == user.id,
-        ClassMembership.cohort_id == profile.cohort_id,
         ClassMembership.is_active.is_(True),
-    ).limit(1)).first()
-    if membership is None:
+    ).limit(2)).all())
+    if len(memberships) != 1:
+        return None
+    return memberships[0]
+
+
+def selected_student_topic_ids(db: Session, user: User | None) -> set[int]:
+    cohort_id = _active_student_cohort_id(db, user)
+    if cohort_id is None:
         return set()
-    cohort = db.get(Cohort, profile.cohort_id)
+    cohort = db.get(Cohort, cohort_id)
     if cohort is None:
         return set()
     selection = db.scalars(select(CollegeSyllabusSelection).where(
@@ -126,20 +137,11 @@ def accessible_topic_ids(db: Session, user: User | None) -> tuple[set[int], set[
 
 
 def has_active_student_syllabus_scope(db: Session, user: User | None) -> bool:
-    if user is None:
-        return False
-    profile = db.get(StudentStudyProfile, user.id)
-    if profile is None or profile.cohort_id is None:
-        return False
-    membership = db.scalars(select(ClassMembership.id).where(
-        ClassMembership.user_id == user.id,
-        ClassMembership.cohort_id == profile.cohort_id,
-        ClassMembership.is_active.is_(True),
-    ).limit(1)).first()
-    if membership is None:
+    cohort_id = _active_student_cohort_id(db, user)
+    if cohort_id is None:
         return False
     selection = db.scalars(select(CollegeSyllabusSelection).where(
-        CollegeSyllabusSelection.cohort_id == profile.cohort_id,
+        CollegeSyllabusSelection.cohort_id == cohort_id,
         CollegeSyllabusSelection.is_active.is_(True),
     ).limit(2)).all()
     if len(selection) != 1:
@@ -160,15 +162,43 @@ def syllabus_visible_topic_ids(db: Session, user: User | None) -> set[int]:
     return public_topic_ids(db)
 
 
+def discovery_student_subject_ids(db: Session, user: User | None) -> set[int]:
+    """Subjects in a student's selected published syllabus preview.
+
+    Saving a study context intentionally permits read-only syllabus discovery
+    before class membership is approved. This exposes only subject metadata;
+    topic/question access continues to require public visibility or an active
+    membership through `accessible_topic_ids`.
+    """
+    if user is None:
+        return set()
+    profile = db.get(StudentStudyProfile, user.id)
+    if profile is None or profile.cohort_id is None or db.get(Cohort, profile.cohort_id) is None:
+        return set()
+    selections = db.scalars(select(CollegeSyllabusSelection).where(
+        CollegeSyllabusSelection.cohort_id == profile.cohort_id,
+        CollegeSyllabusSelection.is_active.is_(True),
+    ).limit(2)).all()
+    if len(selections) != 1:
+        return set()
+    version = db.get(SyllabusVersion, selections[0].syllabus_version_id)
+    if version is None or version.status != "published":
+        return set()
+    return set(db.scalars(select(SyllabusVersionSubject.subject_id).where(
+        SyllabusVersionSubject.syllabus_version_id == version.id,
+    )).all())
+
+
 def accessible_subject_ids(db: Session, user: User | None) -> set[int]:
     if user is not None and is_platform_admin(db, user.id):
         from app.models import Subject
         return set(db.scalars(select(Subject.id)).all())
     public_ids, selected_ids = accessible_topic_ids(db, user)
     topic_ids = public_ids | selected_ids
-    if not topic_ids:
-        return set()
-    return set(db.scalars(select(Unit.subject_id).join(Topic, Topic.unit_id == Unit.id).where(Topic.id.in_(topic_ids))).all())
+    topic_subject_ids = set(db.scalars(
+        select(Unit.subject_id).join(Topic, Topic.unit_id == Unit.id).where(Topic.id.in_(topic_ids))
+    ).all()) if topic_ids else set()
+    return topic_subject_ids | discovery_student_subject_ids(db, user)
 
 
 def selected_college_name(db: Session, user: User | None) -> str | None:

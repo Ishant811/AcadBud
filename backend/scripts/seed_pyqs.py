@@ -45,7 +45,7 @@ def seed_pyqs(session: Session, seed_dir=SEED_DIR, upload_dir=None) -> SeedRepor
             exam_type = one_of(row["exam_type"], EXAM_TYPES, "exam_type")
             question_no = need(row["question_no"], "question_no")
             paper_code = row.get("paper_code") or None
-            text = need(row["question_text"], "question_text")
+            text = need(row["question_text"], "question_text").replace("\r\n", "\n").replace("\r", "\n")
             marks = to_int(row["marks"], "marks", 0, 100)
             category = one_of(row.get("category") or "pyq", QUESTION_CATEGORIES, "category")
             college = row.get("college") or None

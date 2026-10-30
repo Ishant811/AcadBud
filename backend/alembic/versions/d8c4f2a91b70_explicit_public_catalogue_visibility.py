@@ -1,7 +1,7 @@
 """Add explicit public visibility for syllabus versions and questions.
 
 Revision ID: d8c4f2a91b70
-Revises: f61b2c8d9a40
+Revises: c4e6f8a1d203
 """
 from typing import Sequence, Union
 

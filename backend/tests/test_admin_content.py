@@ -197,8 +197,8 @@ class SeedWithPicturesTests(unittest.TestCase):
         base = Path(folder.name)
         sample = Path(__file__).resolve().parent / "sample_seed"
         for name in ("program", "subjects", "syllabus"):
-            (base / f"{name}.csv").write_text((sample / f"{name}.csv").read_text())
-        (base / "pyqs.csv").write_text(pyqs_csv)
+            (base / f"{name}.csv").write_text((sample / f"{name}.csv").read_text(encoding="utf-8"), encoding="utf-8", newline="")
+        (base / "pyqs.csv").write_text(pyqs_csv, encoding="utf-8", newline="")
         (base / "images").mkdir()
         for name, data in (pictures or {}).items():
             (base / "images" / name).write_bytes(data)
@@ -237,6 +237,8 @@ class SeedWithPicturesTests(unittest.TestCase):
     def test_multi_line_maths_survives_the_csv_round_trip(self):
         latex = "Find $A^{-1}$ for\n$$A=\\begin{bmatrix}2&1\\\\1&1\\end{bmatrix}$$\nand check $\\det A\\neq 0$."
         csv = self.HEADER + 'PHY101,2024,end-sem,1a,"' + latex.replace('"', '""') + '",5,PHY101-U1-T1,pyq,,\n'
+        # Simulate a CSV saved by a Windows spreadsheet editor.
+        csv = csv.replace("\n", "\r\n")
         report, rows, _ = self.run_with(csv)
         self.assertEqual(report.problems, [])
         self.assertEqual(rows[0][0], latex)
