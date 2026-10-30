@@ -75,7 +75,7 @@ export function SubjectsPage({
     ? frequency?.topics?.find((item) => String(item.topic_id) === String(selectedTopic.id))
     : null;
   return (
-    <div className="page-stack syllabus-page">
+    <div className="page-stack syllabus-page nook-page-rebuild" data-workspace="syllabus">
       <div className="syllabus-page-heading">
         <div>
           <p>{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</p>
@@ -95,6 +95,28 @@ export function SubjectsPage({
             </div>
             <span>{visibleSubjects.length}</span>
           </div>
+          <label className="syllabus-mobile-subject-picker">
+            <span>Current subject</span>
+            <select
+              aria-label="Choose subject"
+              value={selectedSubjectId || ""}
+              onChange={(event) => {
+                const nextId = event.target.value;
+                if (String(nextId) === String(selectedSubjectId)) return;
+                setSelectedSubjectId(String(nextId));
+                setTopicQuery("");
+                setTopicFilter("all");
+                setSelectedUnitId(null);
+                setSelectedTopicId(null);
+              }}
+            >
+              {subjects.map((subject) => (
+                <option key={subject.id} value={subject.id}>
+                  {subject.code ? `${subject.code} · ` : ""}{subject.name}
+                </option>
+              ))}
+            </select>
+          </label>
           <label className="syllabus-subject-search">
             <input
               type="search"
@@ -221,7 +243,7 @@ export function SubjectsPage({
                     {selectedTopic.description || selectedTopic.summary || selectedTopic.overview || "Topic descriptions are not part of this syllabus catalogue yet. Use the unit and topic code to locate the matching material in your course notes."}
                   </p>
                   <div className="syllabus-topic-facts">
-                    <div><small>Past papers</small><b>{selectedTopicFrequency?.papers_with_topic ?? 0}</b><span>papers include this topic</span></div>
+                    <div><small>Past papers</small><b>{selectedTopicFrequency?.papers_with_topic ?? "—"}</b><span>{selectedTopicFrequency ? "papers include this topic" : "frequency data unavailable"}</span></div>
                     <div><small>Preparation</small><b>{doneTopicIds.has(String(selectedTopic.id)) ? "Completed" : "In progress"}</b><span>your personal progress</span></div>
                   </div>
                   <div className="syllabus-topic-detail-actions">

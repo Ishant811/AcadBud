@@ -11,7 +11,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models import (
     AuditEvent, ClassMembership, College, Cohort, FacultyAssignment,
-    PlatformAdmin, SemesterOffering, Subject, User, OnboardingInvitation, University,
+    PlatformAdmin, CollegeAdminGrant, SemesterOffering, Subject, User, OnboardingInvitation, University,
 )
 from app.schemas.admin_scopes import (
     CollegeCreate, CollegeOut, CohortCreate, CohortOut,
@@ -19,7 +19,7 @@ from app.schemas.admin_scopes import (
     MembershipOut, SemesterOfferingCreate, SemesterOfferingOut,
 )
 from app.schemas.onboarding import InvitationCreate, InvitationCreated, InvitationOut
-from app.services.authorization import is_platform_admin
+from app.services.authorization import can_administer_college, is_platform_admin
 from app.services.access_policy import current_registration_mode
 
 router = APIRouter(prefix="/admin", tags=["College administration"])
@@ -168,6 +168,63 @@ def assign_user_membership(
         resource_type="class_membership", resource_id=str(target.id),
         event_data={"cohort_id": cohort.id, "role": body.role}))
     return _commit_new(db, membership, user, None, cohort.college_id)
+
+
+@router.get("/college-admin/colleges/{college_id}/cohorts", response_model=list[CohortOut])
+def list_cohorts_for_college_admin(college_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """List cohorts only within a college the caller is explicitly allowed to administer."""
+    if db.get(College, college_id) is None or not can_administer_college(db, user.id, college_id):
+        raise HTTPException(status_code=404, detail="College scope not found")
+    return db.scalars(select(Cohort).where(Cohort.college_id == college_id).order_by(Cohort.admission_year.desc(), Cohort.branch)).all()
+
+
+@router.get("/colleges/{college_id}/admins")
+def list_college_admins(college_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """List explicit administrators for one college; platform-admin only."""
+    _require_platform_admin(db, user)
+    if db.get(College, college_id) is None:
+        raise HTTPException(status_code=404, detail="College not found")
+    rows = db.execute(
+        select(CollegeAdminGrant, User.email)
+        .join(User, User.id == CollegeAdminGrant.user_id)
+        .where(CollegeAdminGrant.college_id == college_id)
+        .order_by(User.email)
+    ).all()
+    return [{"user_id": grant.user_id, "email": email, "college_id": grant.college_id,
+             "granted_by_user_id": grant.granted_by_user_id, "created_at": grant.created_at}
+            for grant, email in rows]
+
+
+@router.post("/colleges/{college_id}/admins/{user_id}", status_code=204)
+def grant_college_admin(college_id: int, user_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Grant administration for one college without changing the user's legacy role."""
+    _require_platform_admin(db, user)
+    college = db.get(College, college_id)
+    target = db.get(User, user_id)
+    if college is None or target is None:
+        raise HTTPException(status_code=404, detail="College or user not found")
+    existing = db.get(CollegeAdminGrant, (target.id, college.id))
+    if existing is None:
+        db.add(CollegeAdminGrant(user_id=target.id, college_id=college.id, granted_by_user_id=user.id))
+        db.add(AuditEvent(actor_user_id=user.id, college_id=college.id, action="college_admin.granted",
+            resource_type="user", resource_id=str(target.id), event_data={"email": target.email}))
+        db.commit()
+    return Response(status_code=204)
+
+
+@router.delete("/colleges/{college_id}/admins/{user_id}", status_code=204)
+def revoke_college_admin(college_id: int, user_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Revoke only the named college grant; other college grants are unaffected."""
+    _require_platform_admin(db, user)
+    grant = db.get(CollegeAdminGrant, (user_id, college_id))
+    target = db.get(User, user_id)
+    if grant is None or target is None:
+        raise HTTPException(status_code=404, detail="College admin grant not found")
+    db.delete(grant)
+    db.add(AuditEvent(actor_user_id=user.id, college_id=college_id, action="college_admin.revoked",
+        resource_type="user", resource_id=str(user_id), event_data={"email": target.email}))
+    db.commit()
+    return Response(status_code=204)
 
 
 @router.post("/users/{user_id}/platform-admin", status_code=204)

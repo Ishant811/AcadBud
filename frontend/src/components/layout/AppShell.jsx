@@ -280,9 +280,10 @@ export default function AppShell({ workspace }) {
         </div>
       )}
 
-      <main className="main-area">
+      <main className="main-area nook-rebuild-main">
         <header
-          className={`topbar${mobileSearchOpen ? " mobile-search-open search-open" : ""}`}
+          data-current-page={page}
+          className={`topbar nook-rebuild-topbar${mobileSearchOpen ? " mobile-search-open search-open" : ""}`}
         >
           <div className="mobile-brand">
             <button
@@ -569,7 +570,7 @@ export default function AppShell({ workspace }) {
             </div>
           </div>
         )}
-        <div className="content-area">
+        <div className={`content-area nook-rebuild-content page-${page}`}>
           <WorkspacePageRoutes workspace={workspace} />
         </div>
         <footer className="footer-note">

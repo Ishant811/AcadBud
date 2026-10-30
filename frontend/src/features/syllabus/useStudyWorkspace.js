@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { loadStudyCatalogue } from "./studyWorkspaceData.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 
 const EMPTY = [];
@@ -26,6 +27,7 @@ export function useStudyWorkspace({
   setError,
 }) {
   const queryClient = useQueryClient();
+  const [frequencyYears, setFrequencyYears] = useState(5);
   const enabled = Boolean(token && user);
   const needsStudyData = ["home", "subjects", "papers", "planner"].includes(
     page,
@@ -34,30 +36,7 @@ export function useStudyWorkspace({
   const catalogueQuery = useQuery({
     queryKey: studyKey("catalogue", activeCohortId || "public"),
     enabled: enabled && needsStudyData,
-    queryFn: async () => {
-      const catalogue = await studyApi.listSubjects();
-      let subjects = catalogue;
-      let versionedSyllabus = null;
-      let syllabusMessage = "";
-      if (activeCohortId) {
-        try {
-          versionedSyllabus = await studyApi.getCohortSyllabus(activeCohortId);
-          subjects = versionedSyllabus.subjects || [];
-        } catch (error) {
-          if (
-            /No syllabus version is selected|Syllabus not found|cohort_id is required/i.test(
-              error.message,
-            )
-          ) {
-            syllabusMessage =
-              "Your class does not have a published syllabus version assigned yet. Showing the standard subject catalogue.";
-          } else {
-            throw error;
-          }
-        }
-      }
-      return { subjects, versionedSyllabus, syllabusMessage };
-    },
+    queryFn: () => loadStudyCatalogue({ studyApi, activeCohortId }),
   });
   const subjects = catalogueQuery.data?.subjects ?? EMPTY;
   const versionedSyllabus = catalogueQuery.data?.versionedSyllabus ?? null;
@@ -87,7 +66,7 @@ export function useStudyWorkspace({
       catalogueQuery.isSuccess,
     queryFn: async () => {
       if (selectedVersionSubject) return selectedVersionSubject;
-      return studyApi.getSubjectSyllabus(selectedSubjectId);
+      return studyApi.getSubjectSyllabus(selectedSubjectId, activeCohortId || null);
     },
   });
   const progressQuery = useQuery({
@@ -96,8 +75,8 @@ export function useStudyWorkspace({
     enabled: enabled && ["home", "subjects"].includes(page),
   });
   const frequencyQuery = useQuery({
-    queryKey: studyKey("frequency", selectedSubjectId),
-    queryFn: () => studyApi.getPyqFrequency(selectedSubjectId),
+    queryKey: studyKey("frequency", activeCohortId || "public", selectedSubjectId, frequencyYears),
+    queryFn: () => studyApi.getPyqFrequency(selectedSubjectId, frequencyYears, activeCohortId || null),
     enabled:
       enabled &&
       Boolean(selectedSubjectId) &&
@@ -178,9 +157,33 @@ export function useStudyWorkspace({
       (page === "papers" &&
         (practiceCollegesQuery.isLoading || questionsQuery.isLoading)));
 
+  const retryCatalogue = useCallback(
+    () => refresh({ refetch: catalogueQuery.refetch }),
+    [catalogueQuery.refetch],
+  );
+  const retrySyllabus = useCallback(
+    () => refresh({ refetch: subjectSyllabusQuery.refetch }),
+    [subjectSyllabusQuery.refetch],
+  );
   const loadProgress = useCallback(
-    () => refresh(progressQuery),
-    [progressQuery],
+    () => refresh({ refetch: progressQuery.refetch }),
+    [progressQuery.refetch],
+  );
+  const retryFrequency = useCallback(
+    () => refresh({ refetch: frequencyQuery.refetch }),
+    [frequencyQuery.refetch],
+  );
+  const retryPracticeColleges = useCallback(
+    () => refresh({ refetch: practiceCollegesQuery.refetch }),
+    [practiceCollegesQuery.refetch],
+  );
+  const retryQuestions = useCallback(
+    () => refresh({ refetch: questionsQuery.refetch }),
+    [questionsQuery.refetch],
+  );
+  const revealAnswer = useCallback(
+    (questionId) => studyApi.revealAnswer(questionId),
+    [studyApi],
   );
   const reset = useCallback(() => {
     queryClient.removeQueries({ queryKey: ["study"] });
@@ -211,14 +214,42 @@ export function useStudyWorkspace({
     subjects,
     studyLoading,
     reset,
+    catalogueLoading: catalogueQuery.isLoading,
+    catalogueError: Boolean(catalogueQuery.isError && catalogueQuery.data === undefined),
+    // React Query retains the last successful data after a failed refetch.
+    // Surface that state separately so the UI does not imply the cache is current.
+    catalogueStale: Boolean(catalogueQuery.error && catalogueQuery.data !== undefined),
+    retryCatalogue,
     progress: progressQuery.data ?? EMPTY,
+    progressLoading: progressQuery.isLoading,
+    progressError: Boolean(progressQuery.isError && progressQuery.data === undefined),
+    progressStale: Boolean(progressQuery.error && progressQuery.data !== undefined),
     loadProgress,
+    revealAnswer,
     versionedSyllabus,
     syllabusMessage,
     setSyllabusMessage,
     syllabus: subjectSyllabusQuery.data ?? null,
+    syllabusLoading: subjectSyllabusQuery.isLoading,
+    syllabusError: Boolean(subjectSyllabusQuery.isError && subjectSyllabusQuery.data === undefined),
+    syllabusStale: Boolean(subjectSyllabusQuery.error && subjectSyllabusQuery.data !== undefined),
+    retrySyllabus,
     frequency: frequencyQuery.data ?? null,
+    frequencyYears,
+    setFrequencyYears,
+    frequencyLoading: frequencyQuery.isLoading,
+    frequencyError: Boolean(frequencyQuery.isError && frequencyQuery.data === undefined),
+    frequencyStale: Boolean(frequencyQuery.error && frequencyQuery.data !== undefined),
+    retryFrequency,
     questions: questionsQuery.data ?? EMPTY,
+    questionsLoading: questionsQuery.isLoading,
+    questionsError: Boolean(questionsQuery.isError && questionsQuery.data === undefined),
+    questionsStale: Boolean(questionsQuery.error && questionsQuery.data !== undefined),
+    retryQuestions,
+    practiceCollegesLoading: practiceCollegesQuery.isLoading,
+    practiceCollegesError: Boolean(practiceCollegesQuery.isError && practiceCollegesQuery.data === undefined),
+    practiceCollegesStale: Boolean(practiceCollegesQuery.error && practiceCollegesQuery.data !== undefined),
+    retryPracticeColleges,
     practiceColleges:
       page === "papers" && paperCategory === "practice"
         ? (practiceCollegesQuery.data ?? EMPTY)

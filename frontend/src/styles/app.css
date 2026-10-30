@@ -1,9 +1,8 @@
-@import "./feature-styles.css";
-@import "./shell.css";
-@import "./primitives.css";
-@import "./theme-foundation.css";
-@import "./theme-auth.css";
-@import "./theme-onboarding.css";
+@import "./fresh-interface.css";
+@import "./fresh-entry-experience.css";
+@import "./fresh-finish-polish.css";
+@import "./fresh-motion-system.css";
 
-@import "./theme-shell.css";
-@import "./theme-pages.css";
+@import "./feature-quiz-lab.css";
+
+@import "./feature-classroom.css";

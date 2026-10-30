@@ -1,0 +1,267 @@
+/* Study Nook structural redesign — shared chrome and route-specific workspaces. */
+:root {
+  --nook-cream: #f7f2e9;
+  --nook-paper: #fffdf8;
+  --nook-oak: #e6d5bd;
+  --nook-clay: #b96f56;
+  --nook-sage: #dce5d5;
+  --nook-forest: #53694a;
+  --nook-ink: #292a24;
+  --nook-muted: #77766d;
+  --nook-rule: color-mix(in srgb, var(--text) 12%, transparent);
+}
+
+/* Application shell: a real work surface, not a floating collection of cards. */
+.nook-rebuild-shell { background:var(--bg); }
+.nook-rebuild-shell .sidebar { background:var(--surface); border-right:1px solid var(--line); box-shadow:none; }
+.nook-rebuild-shell .brand-row { min-height:76px; padding:0 20px; border-bottom:1px solid var(--line); }
+.nook-rebuild-shell .logo-mark { width:35px; height:35px; border-radius:12px; background:var(--accentink); color:var(--surface); box-shadow:none; }
+.nook-rebuild-shell .brand-wordmark { font-size:19px; letter-spacing:-.07em; }
+.nook-rebuild-shell .brand-beta { border-radius:5px; }
+.nook-rebuild-shell .sidebar-scroll { padding:18px 12px 12px; }
+.nook-rebuild-shell .nav-section { margin-bottom:23px; }
+.nook-rebuild-shell .nav-label { padding:0 11px; margin-bottom:7px; font-size:9px; letter-spacing:.16em; }
+.nook-rebuild-shell .side-nav { gap:3px; }
+.nook-rebuild-shell .nav-item { min-height:42px; padding:0 11px; border:1px solid transparent; border-radius:10px; font-size:12px; font-weight:600; }
+.nook-rebuild-shell .nav-item.active { border-color:color-mix(in srgb,var(--accent) 20%,var(--line)); background:var(--accentsoft); color:var(--accentink); }
+.nook-rebuild-shell .nav-item.active .nav-active-dot { width:4px; height:18px; right:-1px; border-radius:4px 0 0 4px; }
+.nook-rebuild-shell .sidebar-bottom { padding:12px; border-top:1px solid var(--line); background:var(--surface); }
+.nook-rebuild-shell .sidebar-study-note { padding:11px; border-radius:12px; background:var(--surface2); }
+.nook-rebuild-shell .sidebar-note-icon { border-radius:9px; }
+.nook-rebuild-shell .sidebar-footer { padding:12px 4px 2px; }
+.nook-rebuild-main { min-width:0; }
+.nook-rebuild-topbar { min-height:68px; padding:0 clamp(20px,3vw,42px); gap:22px; border-bottom:1px solid var(--line); background:color-mix(in srgb,var(--surface) 94%,transparent); box-shadow:none; }
+.nook-rebuild-topbar .desktop-brand { font-size:20px; font-weight:850; letter-spacing:-.08em; }
+.nook-rebuild-topbar .desktop-primary-nav { gap:4px; }
+.nook-rebuild-topbar .desktop-nav-item { min-height:36px; padding:0 12px; border-radius:9px; font-size:11px; }
+.nook-rebuild-topbar .desktop-nav-item.active { background:var(--surface2); color:var(--accentink); }
+.nook-rebuild-topbar .global-search .search-field { min-height:39px; border-radius:10px; background:var(--bg); }
+.nook-rebuild-topbar .profile-button { width:35px; height:35px; border-radius:11px; }
+.nook-rebuild-content { width:100%; max-width:1500px; margin:0 auto; padding:clamp(20px,3vw,40px) clamp(20px,3vw,42px) 46px; }
+.nook-rebuild-content>.page-stack,.nook-rebuild-content>.ai-layout { max-width:1360px; margin:0 auto; }
+.nook-rebuild-main .route-heading-row { display:none; }
+.nook-rebuild-main .footer-note { max-width:1500px; margin:0 auto; padding:16px clamp(20px,3vw,42px) 26px; border-top:1px solid var(--line); }
+.nook-rebuild-main .loading-line { position:relative; }
+
+/* Shared page heading rhythm */
+.nook-page-rebuild { --workspace-gap:24px; gap:var(--workspace-gap); }
+.nook-page-rebuild h2,.nook-page-rebuild h3 { letter-spacing:-.045em; }
+.nook-page-rebuild .page-intro-row,.nook-page-rebuild .pyq-page-heading,.nook-page-rebuild .syllabus-page-heading,.nook-page-rebuild .deadline-page-heading { display:flex; align-items:flex-end; justify-content:space-between; gap:24px; padding:3px 0 19px; border-bottom:1px solid var(--line); }
+.nook-page-rebuild .page-intro-row h2,.nook-page-rebuild .pyq-page-heading h2,.nook-page-rebuild .syllabus-page-heading h2,.nook-page-rebuild .deadline-page-heading h2 { max-width:760px; margin:8px 0 9px; font-size:clamp(30px,3.3vw,43px); font-weight:720; line-height:1.04; letter-spacing:-.07em; }
+.nook-page-rebuild .page-intro-row p,.nook-page-rebuild .pyq-page-heading p,.nook-page-rebuild .syllabus-page-heading p { max-width:650px; margin:0; color:var(--text2); font-size:13px; line-height:1.75; }
+.nook-page-rebuild .eyebrow,.nook-page-rebuild .workspace-intro .eyebrow { font-size:9px; letter-spacing:.17em; }
+.nook-page-rebuild .panel { padding:clamp(17px,2.2vw,27px); border:1px solid var(--line); border-radius:16px; background:var(--surface); box-shadow:0 2px 6px color-mix(in srgb,var(--text) 2%,transparent); }
+.nook-page-rebuild .panel-header { align-items:center; padding-bottom:13px; border-bottom:1px solid var(--line); }
+.nook-page-rebuild .panel-header h2 { font-size:16px; }
+.nook-page-rebuild input:not([type=checkbox]):not([type=radio]),.nook-page-rebuild select,.nook-page-rebuild textarea { border-radius:10px; }
+.nook-page-rebuild .btn { min-height:40px; border-radius:10px; }
+
+/* Dashboard: compact focus panel, strong editorial grid and quiet data surfaces. */
+.nook-redesigned-home { gap:23px; }
+.nook-redesigned-home .nook-page-intro { align-items:center; padding:0 0 3px; }
+.nook-redesigned-home .nook-page-intro h1 { font-size:clamp(28px,3.2vw,42px); line-height:1.08; letter-spacing:-.07em; }
+.nook-redesigned-home .nook-intro-copy { font-size:13px; }
+.nook-redesigned-home .nook-focus-compact { grid-template-columns:minmax(0,1.5fr) minmax(230px,.7fr); gap:28px; padding:23px 27px; border-radius:18px; box-shadow:none; }
+.nook-redesigned-home .nook-focus-main h2 { margin-top:10px; font-size:clamp(26px,3.2vw,38px); line-height:1.04; }
+.nook-redesigned-home .nook-focus-main>p { margin-top:10px; font-size:12px; }
+.nook-redesigned-home .nook-focus-actions { margin-top:16px; }
+.nook-redesigned-home .nook-focus-progress { padding:16px 17px; border-radius:13px; }
+.nook-redesigned-home .nook-progress-number { font-size:43px; }
+.nook-redesigned-home .nook-focus-divider { margin:12px 0 11px; }
+.nook-redesigned-home .nook-metric-grid,.nook-redesigned-home .nook-stats-grid { gap:11px; }
+.nook-redesigned-home .nook-metric-card,.nook-redesigned-home .nook-stat-card { border-radius:14px; box-shadow:none; }
+.nook-redesigned-home .nook-section-heading { margin-bottom:11px; }
+.nook-redesigned-home .nook-dashboard-grid { gap:16px; }
+.nook-redesigned-home .nook-dashboard-panel { border-radius:15px; box-shadow:none; }
+.nook-redesigned-home .nook-subject-card { border-radius:12px; }
+
+/* Syllabus: subject rail + learning canvas. The mobile selector remains compact. */
+.syllabus-page .syllabus-page-heading { align-items:flex-end; padding-bottom:18px; border-bottom:1px solid var(--line); }
+.syllabus-page .syllabus-page-heading>div>p:first-child { margin:0; color:var(--text2); font-size:10px; letter-spacing:.1em; text-transform:uppercase; }
+.syllabus-page .syllabus-page-heading h2 { margin:8px 0; font-size:clamp(29px,3.2vw,42px); letter-spacing:-.07em; line-height:1.05; }
+.syllabus-page .syllabus-subject-count { padding:9px 12px; border:1px solid var(--line); border-radius:10px; background:var(--surface); color:var(--text2); font-size:11px; white-space:nowrap; }
+.syllabus-page .subject-page-grid { display:grid; grid-template-columns:minmax(220px, .31fr) minmax(0, .69fr); gap:16px; align-items:start; }
+.syllabus-page .subject-list-panel { position:sticky; top:20px; padding:15px; }
+.syllabus-page .subject-list-heading { margin-bottom:14px; }
+.syllabus-page .subject-list-heading h2 { font-size:15px; }
+.syllabus-page .subject-list-item { padding:11px 9px; border-radius:11px; }
+.syllabus-page .subject-list-item.selected { background:var(--accentsoft); border-color:color-mix(in srgb,var(--accent) 25%,var(--line)); }
+.syllabus-page .subject-symbol { border-radius:9px; }
+.syllabus-page .subject-list-copy b { font-size:11px; line-height:1.45; }
+.syllabus-page .subject-list-copy>span { font-size:9px; }
+.syllabus-page .syllabus-mobile-subject-picker { display:none; }
+.syllabus-page .subject-workspace,.syllabus-page .syllabus-content-panel,.syllabus-page .subject-detail-panel { min-width:0; }
+.syllabus-page .subject-overview,.syllabus-page .syllabus-overview { border-radius:15px; }
+.syllabus-page .unit-list { gap:7px; }
+.syllabus-page .syllabus-unit-option { border-radius:11px; }
+.syllabus-page .syllabus-topic-option { min-height:54px; border-radius:9px; }
+.syllabus-page .topic-filters { gap:4px; padding:4px; border-radius:10px; background:var(--surface2); }
+.syllabus-page .topic-filter { min-height:31px; padding:0 10px; border-radius:7px; }
+
+/* PYQ: metadata-first question library and calm reading column. */
+.pyq-page .pyq-page-heading { align-items:flex-end; }
+.pyq-page .pyq-category-switch { padding:4px; border:1px solid var(--line); border-radius:11px; background:var(--surface); }
+.pyq-page .pyq-category-switch button { min-height:35px; padding:0 13px; border-radius:8px; font-size:11px; }
+.pyq-page .pyq-picker { display:grid; grid-template-columns:minmax(0,.8fr) minmax(0,1fr) minmax(0,1.5fr); align-items:end; gap:13px; }
+.pyq-page .pyq-picker-field { display:grid; gap:7px; min-width:0; }
+.pyq-page .pyq-picker-field>span,.pyq-page .pyq-search-field>span,.pyq-page .pyq-year-field>span { font-size:10px; font-weight:750; color:var(--text2); }
+.pyq-page .pyq-picker select { min-height:43px; width:100%; }
+.pyq-page .pyq-topic-heading { display:flex; align-items:center; justify-content:space-between; gap:20px; padding:18px 21px; border:1px solid var(--line); border-radius:14px; background:var(--surface2); }
+.pyq-page .pyq-topic-heading h3 { margin:5px 0; font-size:22px; }
+.pyq-page .pyq-topic-heading p { margin:0; color:var(--text2); font-size:11px; }
+.pyq-page .pyq-topic-stat { min-width:120px; padding-left:20px; border-left:1px solid var(--line); }
+.pyq-page .pyq-topic-stat b { display:block; font-size:29px; letter-spacing:-.06em; }
+.pyq-page .pyq-topic-stat span { display:block; max-width:130px; color:var(--text2); font-size:10px; line-height:1.5; }
+.pyq-page .pyq-question-panel { padding:0; overflow:hidden; }
+.pyq-page .pyq-question-toolbar { display:grid; grid-template-columns:minmax(0,1fr) 130px auto; align-items:end; gap:12px; padding:17px 20px; border-bottom:1px solid var(--line); background:var(--surface2); }
+.pyq-page .pyq-question-list { padding:0 20px; }
+.pyq-page .pyq-question-card { padding:23px 0; border-bottom:1px solid var(--line); }
+.pyq-page .pyq-question-card:last-child { border-bottom:0; }
+.pyq-page .pyq-question-meta { margin-bottom:12px; }
+.pyq-page .pyq-question-card .question-text,.pyq-page .pyq-question-card .pyq-question-text { max-width:900px; font-size:14px; line-height:1.85; }
+.pyq-page .pyq-save-button { border-radius:9px; }
+
+/* Revision shelf becomes an editorial list with a readable question column. */
+.bookmarks-page .workspace-intro { padding-bottom:18px; border-bottom:1px solid var(--line); }
+.bookmarks-page .library-overview { grid-template-columns:180px minmax(0,1fr); }
+.bookmarks-page .library-count { border-radius:14px; background:var(--accentink); color:var(--surface); }
+.bookmarks-page .library-count>span,.bookmarks-page .library-count>small { color:color-mix(in srgb,var(--surface) 75%,transparent); }
+.bookmarks-page .library-count strong { font-size:39px; }
+.bookmarks-page .library-overview-note { border-radius:14px; }
+.bookmarks-page .library-toolbar { display:grid; grid-template-columns:minmax(0,1fr) auto; }
+.bookmarks-page .bookmark-grid { display:flex; flex-direction:column; gap:0; border-top:1px solid var(--line); }
+.bookmarks-page .bookmark-item { display:grid; grid-template-columns:minmax(0,1fr) 170px; column-gap:24px; min-height:0; padding:19px 4px; border:0; border-bottom:1px solid var(--line); border-radius:0; background:transparent; }
+.bookmarks-page .bookmark-item:hover { transform:none; box-shadow:none; background:color-mix(in srgb,var(--surface2) 50%,transparent); }
+.bookmarks-page .bookmark-item-top { grid-column:1/-1; }
+.bookmarks-page .bookmark-question { margin:11px 0 0; font-size:13px; }
+.bookmarks-page .bookmark-item-footer { grid-column:2; grid-row:2; align-self:center; flex-direction:column; align-items:flex-end; justify-content:center; border:0; padding:0; }
+.bookmarks-page .bookmark-item-footer>span { max-width:100%; }
+
+/* Deadlines: one prominent next action, then a compact queue. */
+.deadlines-page .deadline-page-heading { align-items:center; }
+.deadlines-page .deadline-page-heading h2 { font-size:clamp(30px,3.2vw,42px); }
+.deadlines-page .deadline-next-card { border-radius:18px; box-shadow:none; }
+.deadlines-page .deadline-next-copy h3 { font-size:clamp(22px,2.4vw,30px); letter-spacing:-.055em; }
+.deadlines-page .deadline-summary-strip { gap:0; border:1px solid var(--line); border-radius:13px; overflow:hidden; background:var(--surface); }
+.deadlines-page .deadline-summary-strip>div { padding:15px 18px; border-right:1px solid var(--line); }
+.deadlines-page .deadline-summary-strip>div:last-child { border-right:0; }
+.deadlines-page .deadline-form { border-radius:15px; }
+
+/* Planner: grouped agenda instead of an undifferentiated task list. */
+.planner-page .page-intro-row { border-bottom:1px solid var(--line); padding-bottom:19px; }
+.planner-page .planner-summary { grid-template-columns:repeat(4,minmax(0,1fr)); gap:0; border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--surface); }
+.planner-page .planner-summary>div { border:0; border-right:1px solid var(--line); border-radius:0; background:transparent; box-shadow:none; }
+.planner-page .planner-summary>div:last-child { border-right:0; }
+.planner-page .planner-day-group { padding:8px 0 14px; }
+.planner-page .planner-day-heading { display:flex; align-items:center; gap:12px; }
+.planner-page .planner-day-heading:after { content:""; height:1px; flex:1; background:var(--line); }
+.planner-page .plan-row { display:grid; grid-template-columns:30px minmax(0,1fr) auto; padding:15px 11px; border-radius:11px; }
+.planner-page .plan-row:hover { background:var(--surface2); }
+
+/* Announcements: newsroom feed + separated personal inbox. */
+.announcements-page .page-intro-row { border-bottom:1px solid var(--line); padding-bottom:18px; }
+.announcements-page .announcements-list-panel { display:grid; grid-template-columns:minmax(0,1fr); }
+.announcements-page .announcement-card { padding:22px 5px; }
+.announcements-page .announcement-card h3 { font-size:17px; }
+.announcements-page .announcement-card p { max-width:900px; font-size:12px; }
+.announcements-page .notifications-list-panel { background:var(--surface2); }
+
+/* AI is a focused workbench, not a decorative landing card. */
+.ai-layout.nook-page-rebuild { grid-template-columns:minmax(220px,.36fr) minmax(0,.64fr); align-items:stretch; gap:18px; }
+.ai-layout .ai-hero { min-height:0; border-radius:17px; padding:23px; background:var(--surface2); }
+.ai-layout .ai-orb { margin-bottom:24px; }
+.ai-layout .ai-hero h2 { font-size:clamp(25px,2.7vw,35px); }
+.ai-layout .ai-form-panel { border-radius:17px; }
+.ai-layout .ai-task-tabs { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.ai-layout .ai-task { min-height:100px; border-radius:12px; }
+.ai-layout .ai-result-body { border-radius:12px; }
+
+/* Imports and admin tools: dense operational interfaces with explicit section boundaries. */
+.imports-page .page-intro-row,.settings-page .page-intro-row,.platform-admin-page .page-intro-row { border-bottom:1px solid var(--line); padding-bottom:18px; }
+.imports-page .upload-panel { border-radius:16px; }
+.imports-page .upload-drop { border-radius:13px; background:var(--surface2); }
+.settings-page .settings-card,.platform-admin-page .settings-card { border-radius:15px; }
+.platform-admin-page .admin-overview-grid { gap:0; border:1px solid var(--line); border-radius:14px; overflow:hidden; background:var(--surface); }
+.platform-admin-page .admin-overview-grid>article { border:0; border-right:1px solid var(--line); border-radius:0; background:transparent; }
+.platform-admin-page .admin-overview-grid>article:last-child { border-right:0; }
+.platform-admin-page .admin-section-panel { border-radius:15px; }
+.question-bank-page .panel,.curriculum-manager .panel,.syllabus-admin-panel .panel { border-radius:14px; }
+.question-bank-page table,.curriculum-manager table { border-collapse:separate; border-spacing:0; }
+.question-bank-page th,.curriculum-manager th { padding:12px; background:var(--surface2); }
+.question-bank-page td,.curriculum-manager td { padding:13px 12px; border-bottom:1px solid var(--line); }
+
+/* Responsive rules change composition rather than merely scaling desktop. */
+@media (max-width:1050px) {
+  .nook-rebuild-topbar { gap:12px; padding-inline:20px; }
+  .nook-rebuild-topbar .desktop-primary-nav { display:none; }
+  .nook-rebuild-content { padding:24px 22px 40px; }
+  .syllabus-page .subject-page-grid { grid-template-columns:minmax(190px,.32fr) minmax(0,.68fr); }
+  .pyq-page .pyq-picker { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .pyq-page .pyq-picker-field:last-child { grid-column:1/-1; }
+}
+@media (max-width:760px) {
+  .nook-rebuild-topbar { min-height:60px; padding:0 15px; }
+  .nook-rebuild-topbar .desktop-brand { display:none; }
+  .nook-rebuild-content { padding:19px 15px 34px; }
+  .nook-page-rebuild { --workspace-gap:18px; }
+  .nook-page-rebuild .page-intro-row,.nook-page-rebuild .pyq-page-heading,.nook-page-rebuild .syllabus-page-heading,.nook-page-rebuild .deadline-page-heading { align-items:flex-start; flex-direction:column; gap:14px; }
+  .nook-page-rebuild .page-intro-row .button-row { width:100%; }
+  .nook-redesigned-home { gap:18px; }
+  .nook-redesigned-home .nook-focus-compact { grid-template-columns:minmax(0,1fr); gap:16px; padding:19px; }
+  .nook-redesigned-home .nook-focus-main h2 { font-size:29px; }
+  .nook-redesigned-home .nook-focus-progress { display:grid; grid-template-columns:1fr auto; align-items:center; gap:5px 12px; }
+  .nook-redesigned-home .nook-progress-top { grid-column:1/-1; }
+  .nook-redesigned-home .nook-progress-number { font-size:34px; }
+  .nook-redesigned-home .nook-focus-divider { display:none; }
+  .nook-redesigned-home .nook-focus-progress .nook-progress-bottom { grid-column:1/-1; }
+  .syllabus-page .subject-page-grid { grid-template-columns:minmax(0,1fr); }
+  .syllabus-page .subject-list-panel { position:static; padding:12px; }
+  .syllabus-page .subject-list-heading,.syllabus-page .syllabus-subject-search,.syllabus-page .subject-list-items,.syllabus-page .subject-list-more { display:none; }
+  .syllabus-page .syllabus-mobile-subject-picker { display:grid; grid-template-columns:90px minmax(0,1fr); align-items:center; gap:10px; margin:0; }
+  .syllabus-page .syllabus-mobile-subject-picker>span { font-size:10px; font-weight:800; color:var(--text2); }
+  .syllabus-page .syllabus-mobile-subject-picker select { width:100%; min-width:0; min-height:40px; padding:0 30px 0 10px; font-size:11px; }
+  .syllabus-page .syllabus-subject-count { align-self:flex-start; }
+  .pyq-page .pyq-category-switch { width:100%; }
+  .pyq-page .pyq-category-switch button { flex:1; }
+  .pyq-page .pyq-picker { grid-template-columns:minmax(0,1fr); gap:11px; }
+  .pyq-page .pyq-picker-field:last-child { grid-column:auto; }
+  .pyq-page .pyq-topic-heading { align-items:flex-start; flex-direction:column; gap:12px; padding:16px; }
+  .pyq-page .pyq-topic-stat { display:flex; align-items:center; gap:10px; padding:0; border:0; }
+  .pyq-page .pyq-topic-stat b { font-size:23px; }
+  .pyq-page .pyq-topic-stat span { max-width:none; }
+  .pyq-page .pyq-question-toolbar { grid-template-columns:minmax(0,1fr) 105px; padding:13px; }
+  .pyq-page .pyq-results-count { grid-column:1/-1; }
+  .pyq-page .pyq-question-list { padding:0 14px; }
+  .bookmarks-page .library-overview { grid-template-columns:1fr; }
+  .bookmarks-page .library-toolbar { grid-template-columns:minmax(0,1fr); }
+  .bookmarks-page .bookmark-item { grid-template-columns:minmax(0,1fr); gap:0; padding:16px 2px; }
+  .bookmarks-page .bookmark-item-footer { grid-column:1; grid-row:auto; flex-direction:row; align-items:center; justify-content:space-between; margin-top:13px; padding-top:11px; border-top:1px solid var(--line); }
+  .planner-page .planner-summary { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .planner-page .planner-summary>div:nth-child(2) { border-right:0; }
+  .planner-page .planner-summary>div:nth-child(-n+2) { border-bottom:1px solid var(--line); }
+  .planner-page .plan-row { grid-template-columns:27px minmax(0,1fr); }
+  .planner-page .plan-row-actions { grid-column:2; justify-content:flex-start; margin-top:8px; }
+  .deadlines-page .deadline-summary-strip { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .deadlines-page .deadline-summary-strip>div:nth-child(2n) { border-right:0; }
+  .deadlines-page .deadline-summary-strip>div:nth-child(-n+2) { border-bottom:1px solid var(--line); }
+  .ai-layout.nook-page-rebuild { grid-template-columns:minmax(0,1fr); }
+  .ai-layout .ai-hero { padding:19px; }
+  .ai-layout .ai-orb { margin-bottom:15px; }
+  .ai-layout .ai-task-tabs { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .ai-layout .ai-task { min-height:76px; padding:9px; }
+  .platform-admin-page .admin-overview-grid { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .platform-admin-page .admin-overview-grid>article:nth-child(2n) { border-right:0; }
+  .platform-admin-page .admin-overview-grid>article:nth-child(-n+2) { border-bottom:1px solid var(--line); }
+}
+@media (max-width:400px) {
+  .nook-rebuild-content { padding-inline:12px; }
+  .nook-redesigned-home .nook-focus-compact { padding:16px; }
+  .nook-redesigned-home .nook-focus-main h2 { font-size:26px; }
+  .syllabus-page .syllabus-mobile-subject-picker { grid-template-columns:1fr; gap:6px; }
+  .pyq-page .pyq-question-toolbar { grid-template-columns:minmax(0,1fr); }
+  .pyq-page .pyq-results-count { grid-column:auto; }
+}
+@media (prefers-reduced-motion:reduce) {
+  .nook-rebuild-shell *, .nook-page-rebuild * { scroll-behavior:auto!important; transition:none!important; animation:none!important; }
+}
+.nook-rebuild-topbar .route-page-heading { display:none; }

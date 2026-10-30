@@ -14,7 +14,7 @@ export function ImportsPage({
   onReview,
 }) {
   return (
-    <div className="page-stack imports-page">
+    <div className="page-stack imports-page nook-page-rebuild" data-workspace="pdf-imports">
       <div className="page-intro-row">
         <div>
           <span className="eyebrow">PAPER IMPORT</span>
@@ -132,14 +132,12 @@ export function ImportsPage({
 export function CandidateReview({ candidate, index, isAdmin, onReview }) {
   const [expanded, setExpanded] = useState(false);
   const [topicId, setTopicId] = useState("");
-  const [year, setYear] = useState(new Date().getFullYear());
-  const [examType, setExamType] = useState("end-sem");
-  const [questionNo, setQuestionNo] = useState(
-    candidate.question_no || `Q${index + 1}`,
-  );
-  const [marks, setMarks] = useState(candidate.marks ?? 0);
+  const [year, setYear] = useState(candidate.exam_year ?? "");
+  const [examType, setExamType] = useState(candidate.exam_type ?? "");
+  const [questionNo, setQuestionNo] = useState(candidate.question_no ?? "");
+  const [marks, setMarks] = useState(candidate.marks ?? "");
   const [text, setText] = useState(candidate.question_text || "");
-  const [category, setCategory] = useState("pyq");
+  const [category, setCategory] = useState(candidate.category ?? "");
   const [college, setCollege] = useState("");
   if (candidate.review_status)
     return (
@@ -245,7 +243,9 @@ export function CandidateReview({ candidate, index, isAdmin, onReview }) {
               <Select
                 value={examType}
                 onChange={(e) => setExamType(e.target.value)}
+                required
               >
+                <option value="" disabled>Select verified exam type</option>
                 <option value="mid-sem">Mid-sem</option>
                 <option value="end-sem">End-sem</option>
                 <option value="quiz">Quiz</option>
@@ -257,7 +257,9 @@ export function CandidateReview({ candidate, index, isAdmin, onReview }) {
               <Select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
+                required
               >
+                <option value="" disabled>Select question category</option>
                 <option value="pyq">Official PYQ</option>
                 <option value="practice">Practice</option>
               </Select>

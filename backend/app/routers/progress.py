@@ -1,10 +1,11 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
-from app.models import Progress, Topic, User
+from app.models import Progress, User
+from app.services.catalogue_access import selected_student_topic_ids, require_selected_student_topic
 from app.schemas.progress import ProgressOut, ProgressUpdate
 
 router = APIRouter(prefix="/progress", tags=["Progress"])
@@ -15,7 +16,10 @@ def list_progress(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    return db.scalars(select(Progress).where(Progress.user_id == user.id)).all()
+    topic_ids = selected_student_topic_ids(db, user)
+    if not topic_ids:
+        return []
+    return db.scalars(select(Progress).where(Progress.user_id == user.id, Progress.topic_id.in_(topic_ids))).all()
 
 
 @router.put("/{topic_id}", response_model=ProgressOut)
@@ -25,9 +29,7 @@ def set_progress(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    topic = db.get(Topic, topic_id)
-    if topic is None:
-        raise HTTPException(status_code=404, detail="Topic not found")
+    require_selected_student_topic(db, user, topic_id)
     row = db.scalars(
         select(Progress).where(
             Progress.user_id == user.id,

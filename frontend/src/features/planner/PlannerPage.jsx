@@ -60,7 +60,7 @@ export function PlannerPage({
     return groups;
   }, new Map());
   return (
-    <div className="page-stack planner-page">
+    <div className="page-stack planner-page nook-page-rebuild" data-workspace="planner">
       <div className="page-intro-row">
         <div>
           <span className="eyebrow">PERSONAL STUDY PLAN</span>

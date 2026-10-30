@@ -75,12 +75,16 @@ class SupabaseProvisioningTests(unittest.TestCase):
         self.db.commit()
         return raw_token, invitation
 
-    def _bootstrap(self, *, subject=None, email="student@example.com", token_email=None, invitation_token=None, legacy_password=None):
+    def _bootstrap(self, *, subject=None, email="student@example.com", token_email=None, invitation_token=None, provider_invitation_token=None, legacy_password=None, full_name="  Test   Student  "):
         auth_subject = subject or self.subject
+        metadata = {"full_name": full_name} if full_name is not None else {}
+        if provider_invitation_token is not None:
+            metadata["acadbud_invitation_token"] = provider_invitation_token
         profile = {
             "id": auth_subject,
             "email": email,
             "email_confirmed_at": datetime.now(timezone.utc).isoformat(),
+            "user_metadata": metadata,
         }
         with patch("app.routers.auth.decode_supabase_access_token", return_value={"sub": auth_subject, "email": token_email or email}), patch(
             "app.routers.auth.get_verified_supabase_user", return_value=profile
@@ -109,6 +113,8 @@ class SupabaseProvisioningTests(unittest.TestCase):
         identity = self.db.scalars(select(AuthIdentity).where(AuthIdentity.provider_subject == self.subject)).one()
         membership = self.db.scalars(select(ClassMembership).where(ClassMembership.user_id == user.id)).one()
         self.assertEqual(response["id"], user.id)
+        self.assertEqual(response["full_name"], "Test Student")
+        self.assertEqual(user.full_name, "Test Student")
         self.assertIsNone(user.password_hash)
         self.assertEqual(user.college_id, self.college.id)
         self.assertEqual(identity.user_id, user.id)
@@ -116,6 +122,27 @@ class SupabaseProvisioningTests(unittest.TestCase):
         self.assertEqual(membership.role, "student")
         self.assertIsNotNone(self.db.get(OnboardingInvitation, invitation.id).used_at)
         self.assertEqual(len(list(self.db.scalars(select(AuditEvent).where(AuditEvent.action == "auth_identity.provisioned")))), 1)
+
+    def test_invitation_metadata_fallback_supports_confirmation_opened_in_another_tab(self):
+        self.db.add(AppSetting(key="registration_mode", value="invite_only"))
+        self.db.commit()
+        token, invitation = self._invite()
+        # No request-body token represents an email-link callback in a new tab,
+        # where the original tab's sessionStorage isn't available.
+        response = self._bootstrap(provider_invitation_token=token)
+        user = self.db.get(User, response["id"])
+        membership = self.db.scalars(select(ClassMembership).where(ClassMembership.user_id == user.id)).one()
+        self.assertEqual(user.email, "student@example.com")
+        self.assertEqual(membership.cohort_id, self.cohort.id)
+        self.assertIsNotNone(self.db.get(OnboardingInvitation, invitation.id).used_at)
+
+    def test_oversized_provider_invitation_metadata_is_not_used(self):
+        self.db.add(AppSetting(key="registration_mode", value="invite_only"))
+        self.db.commit()
+        with self.assertRaises(HTTPException) as error:
+            self._bootstrap(provider_invitation_token="x" * 257)
+        self.assertEqual(error.exception.status_code, 403)
+        self.assertIsNone(self.db.scalars(select(User).where(User.email == "student@example.com")).first())
 
     def test_invitation_redemption_is_idempotent_for_already_linked_identity(self):
         token, invitation = self._invite()
@@ -144,6 +171,20 @@ class SupabaseProvisioningTests(unittest.TestCase):
         self.assertIsNone(user.password_hash)
         self.assertEqual(len(list(self.db.scalars(select(ClassMembership).where(ClassMembership.user_id == user.id)))), 0)
         self.assertEqual(len(list(self.db.scalars(select(FacultyAssignment).where(FacultyAssignment.user_id == user.id)))), 0)
+
+    def test_provider_display_name_is_optional_and_capped_to_user_column_contract(self):
+        self.db.add(AppSetting(key="registration_mode", value="open"))
+        self.db.commit()
+        response = self._bootstrap(full_name="A" * 150)
+        user = self.db.get(User, response["id"])
+        self.assertEqual(user.full_name, "A" * 120)
+
+    def test_missing_provider_display_name_does_not_block_provisioning(self):
+        self.db.add(AppSetting(key="registration_mode", value="open"))
+        self.db.commit()
+        response = self._bootstrap(full_name=None)
+        user = self.db.get(User, response["id"])
+        self.assertIsNone(user.full_name)
 
     def test_invalid_or_wrong_email_invitation_never_creates_a_profile(self):
         token, invitation = self._invite(email="someone-else@example.com")

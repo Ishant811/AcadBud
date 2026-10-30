@@ -40,10 +40,14 @@ export function useWorkspaceCollections({
     queryKey: workspaceKey("deadlines", proposalScope),
     enabled: enabled && (isHome || page === "deadlines"),
     queryFn: async () => {
-      const [personalAndShared, official] = await Promise.all([
+      const [personalResult, officialResult] = await Promise.allSettled([
         workspaceApi.deadlines.list(),
-        workspaceApi.deadlines.listClass().catch(() => []),
+        workspaceApi.deadlines.listClass(),
       ]);
+      if (personalResult.status === "rejected") throw personalResult.reason;
+      const personalAndShared = personalResult.value || [];
+      const officialUnavailable = officialResult.status === "rejected";
+      const official = officialUnavailable ? [] : (officialResult.value || []);
       const mappedOfficial = official.map((item) => ({
         ...item,
         source: "class",
@@ -56,9 +60,15 @@ export function useWorkspaceCollections({
         if (!existing || item.source === "class" || item.cohort_id != null)
           uniqueById.set(key, item);
       }
-      return [...uniqueById.values()].sort((a, b) =>
-        String(a.due_date).localeCompare(String(b.due_date)),
-      );
+      return {
+        items: [...uniqueById.values()].sort((a, b) =>
+          String(a.due_date).localeCompare(String(b.due_date)),
+        ),
+        officialUnavailable,
+        officialError: officialUnavailable
+          ? (officialResult.reason?.message || "Official class deadlines could not be loaded.")
+          : "",
+      };
     },
   });
   const pendingProposalsQuery = useQuery({
@@ -78,7 +88,7 @@ export function useWorkspaceCollections({
   const announcementsQuery = useQuery({
     queryKey: workspaceKey("announcements"),
     queryFn: workspaceApi.announcements.list,
-    enabled: enabled && page === "announcements",
+    enabled: enabled && (isHome || page === "announcements"),
   });
   const notificationsQuery = useQuery({
     queryKey: workspaceKey("notifications"),
@@ -89,6 +99,11 @@ export function useWorkspaceCollections({
     queryKey: workspaceKey("bookmarks"),
     queryFn: workspaceApi.bookmarks.list,
     enabled: enabled && ["papers", "bookmarks"].includes(page),
+  });
+  const practiceSummaryQuery = useQuery({
+    queryKey: workspaceKey("practice-summary", "14-days"),
+    queryFn: () => workspaceApi.practiceAttempts.summary({ days: 14 }),
+    enabled: enabled && ["home", "papers", "bookmarks"].includes(page),
   });
   const importsQuery = useQuery({
     queryKey: workspaceKey(
@@ -101,7 +116,7 @@ export function useWorkspaceCollections({
 
   const currentQueryError =
     page === "home"
-      ? dashboardQuery.error || deadlinesQuery.error || studyPlanQuery.error
+      ? dashboardQuery.error || deadlinesQuery.error || studyPlanQuery.error || announcementsQuery.error
       : page === "deadlines"
         ? deadlinesQuery.error || pendingProposalsQuery.error
         : page === "planner"
@@ -122,7 +137,9 @@ export function useWorkspaceCollections({
       ? dashboardQuery.isFetching ||
         deadlinesQuery.isFetching ||
         studyPlanQuery.isFetching ||
-        notificationsQuery.isFetching
+        notificationsQuery.isFetching ||
+        announcementsQuery.isFetching ||
+        practiceSummaryQuery.isFetching
       : page === "deadlines"
         ? deadlinesQuery.isFetching || pendingProposalsQuery.isFetching
         : page === "planner"
@@ -135,13 +152,42 @@ export function useWorkspaceCollections({
                 ? importsQuery.isFetching
                 : false;
 
-  const loadPendingProposals = () => refresh(pendingProposalsQuery);
-  const loadDeadlines = () => refresh(deadlinesQuery);
-  const loadPlan = () => refresh(studyPlanQuery);
-  const loadAnnouncements = () => refresh(announcementsQuery);
-  const loadNotifications = () => refresh(notificationsQuery);
-  const loadBookmarks = () => refresh(bookmarksQuery);
-  const loadImports = () => refresh(importsQuery);
+  const loadDashboard = useCallback(
+    () => refresh({ refetch: dashboardQuery.refetch }),
+    [dashboardQuery.refetch],
+  );
+  const loadPendingProposals = useCallback(
+    () => refresh({ refetch: pendingProposalsQuery.refetch }),
+    [pendingProposalsQuery.refetch],
+  );
+  const loadDeadlines = useCallback(
+    () => refresh({ refetch: deadlinesQuery.refetch }),
+    [deadlinesQuery.refetch],
+  );
+  const loadPlan = useCallback(
+    () => refresh({ refetch: studyPlanQuery.refetch }),
+    [studyPlanQuery.refetch],
+  );
+  const loadAnnouncements = useCallback(
+    () => refresh({ refetch: announcementsQuery.refetch }),
+    [announcementsQuery.refetch],
+  );
+  const loadNotifications = useCallback(
+    () => refresh({ refetch: notificationsQuery.refetch }),
+    [notificationsQuery.refetch],
+  );
+  const loadBookmarks = useCallback(
+    () => refresh({ refetch: bookmarksQuery.refetch }),
+    [bookmarksQuery.refetch],
+  );
+  const loadPracticeSummary = useCallback(
+    () => refresh({ refetch: practiceSummaryQuery.refetch }),
+    [practiceSummaryQuery.refetch],
+  );
+  const loadImports = useCallback(
+    () => refresh({ refetch: importsQuery.refetch }),
+    [importsQuery.refetch],
+  );
   const reset = useCallback(() => {
     queryClient.removeQueries({ queryKey: ["workspace"] });
     queryClient.removeQueries({ queryKey: ["study"] });
@@ -149,13 +195,49 @@ export function useWorkspaceCollections({
 
   return {
     announcements: announcementsQuery.data ?? EMPTY,
+    announcementsLoading: announcementsQuery.isLoading,
+    announcementsError: Boolean(announcementsQuery.isError && announcementsQuery.data === undefined),
+    announcementsStale: Boolean(announcementsQuery.error && announcementsQuery.data !== undefined),
+    retryAnnouncements: loadAnnouncements,
+    notificationsLoading: notificationsQuery.isLoading,
+    notificationsError: Boolean(notificationsQuery.isError && notificationsQuery.data === undefined),
+    notificationsStale: Boolean(notificationsQuery.error && notificationsQuery.data !== undefined),
+    retryNotifications: loadNotifications,
     bookmarks: bookmarksQuery.data ?? EMPTY,
+    bookmarksLoading: bookmarksQuery.isLoading,
+    practiceSummary: practiceSummaryQuery.data ?? null,
+    practiceSummaryLoading: practiceSummaryQuery.isLoading,
+    practiceSummaryError: Boolean(practiceSummaryQuery.isError && practiceSummaryQuery.data === undefined),
+    practiceSummaryStale: Boolean(practiceSummaryQuery.error && practiceSummaryQuery.data !== undefined),
+    retryPracticeSummary: loadPracticeSummary,
+    bookmarksError: Boolean(bookmarksQuery.isError && bookmarksQuery.data === undefined),
+    bookmarksStale: Boolean(bookmarksQuery.error && bookmarksQuery.data !== undefined),
+    retryBookmarks: loadBookmarks,
     dashboard: dashboardQuery.data ?? null,
-    deadlines: deadlinesQuery.data ?? EMPTY,
+    dashboardLoading: dashboardQuery.isLoading,
+    dashboardError: Boolean(dashboardQuery.isError && dashboardQuery.data === undefined),
+    dashboardStale: Boolean(dashboardQuery.error && dashboardQuery.data !== undefined),
+    retryDashboard: loadDashboard,
+    deadlines: deadlinesQuery.data?.items ?? EMPTY,
+    deadlinesLoading: deadlinesQuery.isLoading,
+    deadlinesError: Boolean(deadlinesQuery.isError && deadlinesQuery.data === undefined),
+    deadlinesStale: Boolean(deadlinesQuery.error && deadlinesQuery.data !== undefined),
+    officialDeadlinesUnavailable: Boolean(deadlinesQuery.data?.officialUnavailable),
+    officialDeadlinesError: deadlinesQuery.data?.officialError || "",
+    retryDeadlines: loadDeadlines,
+    studyPlanLoading: studyPlanQuery.isLoading,
+    studyPlanError: Boolean(studyPlanQuery.isError && studyPlanQuery.data === undefined),
+    studyPlanStale: Boolean(studyPlanQuery.error && studyPlanQuery.data !== undefined),
+    retryPlan: loadPlan,
     imports: importsQuery.data ?? EMPTY,
+    importsLoading: importsQuery.isLoading,
+    importsError: Boolean(importsQuery.isError && importsQuery.data === undefined),
+    importsStale: Boolean(importsQuery.error && importsQuery.data !== undefined),
+    retryImports: loadImports,
     isFetching,
     loadAnnouncements,
     loadBookmarks,
+    loadDashboard,
     loadDeadlines,
     loadImports,
     loadNotifications,
@@ -163,6 +245,10 @@ export function useWorkspaceCollections({
     loadPlan,
     notifications: notificationsQuery.data ?? EMPTY,
     pendingProposals: pendingProposalsQuery.data ?? EMPTY,
+    pendingProposalsLoading: pendingProposalsQuery.isLoading,
+    pendingProposalsError: Boolean(pendingProposalsQuery.isError && pendingProposalsQuery.data === undefined),
+    pendingProposalsStale: Boolean(pendingProposalsQuery.error && pendingProposalsQuery.data !== undefined),
+    retryPendingProposals: loadPendingProposals,
     reset,
     studyPlan: studyPlanQuery.data ?? EMPTY,
   };

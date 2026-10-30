@@ -113,6 +113,20 @@ export function SyllabusAdminPanel({
     }, "Syllabus version published. It can now be assigned to a cohort.");
   }
 
+  async function togglePublicVisibility(version) {
+    const next = !version.is_public;
+    const confirmation = next
+      ? `Make ${version.title} publicly discoverable? Only questions separately marked public will be exposed, and the version must remain published.`
+      : `Restrict ${version.title} from anonymous catalogue access?`;
+    if (!window.confirm(confirmation)) return;
+    await runAction(async () => {
+      await adminApi.setSyllabusPublicVisibility(version.id, next);
+      await reload();
+    }, next
+      ? "Syllabus version marked public. Only explicitly public questions can appear anonymously."
+      : "Syllabus version restricted from anonymous catalogue access.");
+  }
+
   async function assignVersion(event) {
     event.preventDefault();
     await runAction(async () => {
@@ -207,6 +221,10 @@ export function SyllabusAdminPanel({
           <div className="settings-row" key={version.id}>
             <span><b>{version.code} · {version.title}</b><small>{version.academic_year} · {version.source || "No source recorded"}</small></span>
             <span className={`status-pill ${version.status === "published" ? "status-success" : ""}`}>{version.status}</span>
+            <span className="status-pill">{version.is_public ? "Public catalogue" : "Restricted"}</span>
+            <button className="btn btn-quiet" type="button" disabled={busy || version.status !== "published"} onClick={() => togglePublicVisibility(version)}>
+              {version.is_public ? "Restrict public" : "Make public"}
+            </button>
           </div>
         )) : <p className="muted">No syllabus versions created yet.</p>}
       </div>

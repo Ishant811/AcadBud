@@ -6,17 +6,17 @@ from sqlalchemy.orm import Session
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_admin
 from app.models import (
-    AuditEvent, ClassMembership, CollegeSyllabusSelection, CollegeSubjectOverride,
+    AuditEvent, ClassMembership, College, CollegeSyllabusSelection, CollegeSubjectOverride,
     CollegeTopicOverride, CollegeUnitOverride, Cohort, FacultyAssignment, SyllabusVersion,
     SyllabusVersionSubject, SyllabusVersionTopic, SyllabusVersionUnit, Subject, Topic,
     Unit, User, StudentStudyProfile,
 )
 from app.schemas.syllabus_version import (
     SyllabusSelectionCreate, SyllabusVersionCreate, SyllabusVersionOut,
-    SubjectOverrideUpdate, TopicOverrideUpdate, UnitOverrideUpdate,
+    SubjectOverrideUpdate, TopicOverrideUpdate, UnitOverrideUpdate, SyllabusVisibilityUpdate,
     VersionSubjectCreate, VersionTopicCreate, VersionUnitCreate,
 )
-from app.services.authorization import is_platform_admin
+from app.services.authorization import can_administer_college, is_platform_admin
 
 router = APIRouter(tags=["Versioned syllabus"])
 
@@ -24,6 +24,11 @@ router = APIRouter(tags=["Versioned syllabus"])
 def _admin(db: Session, user: User):
     if not is_platform_admin(db, user.id):
         raise HTTPException(status_code=403, detail="Platform admin access required")
+
+
+def _require_college_syllabus_admin(db: Session, user: User, college_id: int) -> None:
+    if not can_administer_college(db, user.id, college_id):
+        raise HTTPException(status_code=403, detail="College admin access required for this college")
 
 
 def _version_is_draft(db: Session, version_id: int) -> SyllabusVersion:
@@ -50,7 +55,7 @@ def _commit(db: Session, obj, actor: User, action: str, college_id: int | None =
 
 @router.get("/syllabus-versions", response_model=list[SyllabusVersionOut])
 def list_published_versions(db: Session = Depends(get_db)):
-    return db.scalars(select(SyllabusVersion).where(SyllabusVersion.status == "published").order_by(SyllabusVersion.academic_year.desc(), SyllabusVersion.id.desc())).all()
+    return db.scalars(select(SyllabusVersion).where(SyllabusVersion.status == "published", SyllabusVersion.is_public.is_(True)).order_by(SyllabusVersion.academic_year.desc(), SyllabusVersion.id.desc())).all()
 
 
 @router.get("/admin/syllabus-versions", response_model=list[SyllabusVersionOut])
@@ -60,11 +65,46 @@ def list_all_versions_for_admin(user: User = Depends(get_current_user), db: Sess
     return db.scalars(select(SyllabusVersion).order_by(SyllabusVersion.academic_year.desc(), SyllabusVersion.id.desc())).all()
 
 
+@router.get("/admin/colleges/{college_id}/published-syllabus-versions", response_model=list[SyllabusVersionOut])
+def list_published_versions_for_college_admin(college_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """List published versions selectable for a college without exposing drafts."""
+    college = db.get(College, college_id)
+    if college is None:
+        raise HTTPException(status_code=404, detail="College not found")
+    _require_college_syllabus_admin(db, user, college_id)
+    return db.scalars(select(SyllabusVersion).where(SyllabusVersion.status == "published").order_by(SyllabusVersion.academic_year.desc(), SyllabusVersion.id.desc())).all()
+
+
 @router.post("/admin/syllabus-versions", response_model=SyllabusVersionOut, status_code=201)
 def create_syllabus_version(body: SyllabusVersionCreate, user: User = Depends(require_admin), db: Session = Depends(get_db)):
-    version = SyllabusVersion(code=body.code, title=body.title.strip(), academic_year=body.academic_year, source=body.source, status="draft")
+    version = SyllabusVersion(code=body.code, title=body.title.strip(), academic_year=body.academic_year, source=body.source, status="draft", is_public=body.is_public)
     db.add(version)
     return _commit(db, version, user, "syllabus_version.created")
+
+
+@router.put("/admin/syllabus-versions/{version_id}/public-visibility", response_model=SyllabusVersionOut)
+def update_syllabus_public_visibility(
+    version_id: int, body: SyllabusVisibilityUpdate, user: User = Depends(require_admin), db: Session = Depends(get_db)
+):
+    """Explicitly designate a syllabus version as public or restricted.
+
+    Public visibility never overrides draft status: public catalogue access still
+    requires both `status == published` and `is_public == true`.
+    """
+    version = db.get(SyllabusVersion, version_id)
+    if version is None:
+        raise HTTPException(status_code=404, detail="Syllabus version not found")
+    if version.is_public == body.is_public:
+        return version
+    version.is_public = body.is_public
+    db.add(AuditEvent(
+        actor_user_id=user.id, action="syllabus_version.public_visibility_changed",
+        resource_type="syllabus_version", resource_id=str(version.id),
+        event_data={"is_public": body.is_public, "status": version.status},
+    ))
+    db.commit()
+    db.refresh(version)
+    return version
 
 
 @router.post("/admin/syllabus-versions/{version_id}/subjects", status_code=201)
@@ -214,11 +254,53 @@ def publish_syllabus_version(version_id: int, user: User = Depends(require_admin
     return version
 
 
-@router.put("/admin/cohorts/{cohort_id}/syllabus-selection")
-def select_syllabus_for_cohort(cohort_id: int, body: SyllabusSelectionCreate, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+@router.get("/admin/college-admin/cohorts/{cohort_id}/syllabus-selection")
+def get_syllabus_selection_for_college_admin(
+    cohort_id: int, user: User = Depends(get_current_user), db: Session = Depends(get_db)
+):
+    """Read the active syllabus assignment for a cohort within an explicit college grant."""
     cohort = db.get(Cohort, cohort_id)
     if cohort is None:
         raise HTTPException(status_code=404, detail="Cohort not found")
+    _require_college_syllabus_admin(db, user, cohort.college_id)
+    selection = db.scalars(select(CollegeSyllabusSelection).where(
+        CollegeSyllabusSelection.cohort_id == cohort.id,
+        CollegeSyllabusSelection.is_active.is_(True),
+    )).first()
+    if selection is None:
+        return {"selection": None, "version": None}
+    version = db.get(SyllabusVersion, selection.syllabus_version_id)
+    if version is None or version.status != "published":
+        raise HTTPException(status_code=409, detail="The active syllabus assignment references a version that is not published")
+    return {
+        "selection": {
+            "id": selection.id,
+            "cohort_id": selection.cohort_id,
+            "syllabus_version_id": selection.syllabus_version_id,
+            "effective_from": selection.effective_from,
+            "effective_to": selection.effective_to,
+            "is_active": selection.is_active,
+            "selected_by_user_id": selection.selected_by_user_id,
+            "created_at": selection.created_at,
+        },
+        "version": {
+            "id": version.id,
+            "code": version.code,
+            "title": version.title,
+            "academic_year": version.academic_year,
+            "source": version.source,
+            "status": version.status,
+            "is_public": version.is_public,
+        },
+    }
+
+
+@router.put("/admin/cohorts/{cohort_id}/syllabus-selection")
+def select_syllabus_for_cohort(cohort_id: int, body: SyllabusSelectionCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    cohort = db.get(Cohort, cohort_id)
+    if cohort is None:
+        raise HTTPException(status_code=404, detail="Cohort not found")
+    _require_college_syllabus_admin(db, user, cohort.college_id)
     version = db.get(SyllabusVersion, body.syllabus_version_id)
     if version is None or version.status != "published":
         raise HTTPException(status_code=422, detail="Only a published syllabus version can be selected")
@@ -244,8 +326,12 @@ def select_syllabus_for_cohort(cohort_id: int, body: SyllabusSelectionCreate, us
 
 
 @router.patch("/admin/syllabus-selections/{selection_id}/subjects/{version_subject_id}")
-def update_subject_override(selection_id: int, version_subject_id: int, body: SubjectOverrideUpdate, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def update_subject_override(selection_id: int, version_subject_id: int, body: SubjectOverrideUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     selection, version_subject = _validate_override_scope(db, selection_id, version_subject_id, SyllabusVersionSubject)
+    cohort = db.get(Cohort, selection.cohort_id)
+    if cohort is None:
+        raise HTTPException(status_code=404, detail="Cohort not found")
+    _require_college_syllabus_admin(db, user, cohort.college_id)
     override = db.scalars(select(CollegeSubjectOverride).where(CollegeSubjectOverride.selection_id == selection.id, CollegeSubjectOverride.version_subject_id == version_subject.id)).first()
     if override is None:
         override = CollegeSubjectOverride(selection_id=selection.id, version_subject_id=version_subject.id)
@@ -259,8 +345,12 @@ def update_subject_override(selection_id: int, version_subject_id: int, body: Su
 
 
 @router.patch("/admin/syllabus-selections/{selection_id}/units/{version_unit_id}")
-def update_unit_override(selection_id: int, version_unit_id: int, body: UnitOverrideUpdate, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def update_unit_override(selection_id: int, version_unit_id: int, body: UnitOverrideUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     selection, version_unit = _validate_override_scope(db, selection_id, version_unit_id, SyllabusVersionUnit)
+    cohort = db.get(Cohort, selection.cohort_id)
+    if cohort is None:
+        raise HTTPException(status_code=404, detail="Cohort not found")
+    _require_college_syllabus_admin(db, user, cohort.college_id)
     override = db.scalars(select(CollegeUnitOverride).where(CollegeUnitOverride.selection_id == selection.id, CollegeUnitOverride.version_unit_id == version_unit.id)).first()
     if override is None:
         override = CollegeUnitOverride(selection_id=selection.id, version_unit_id=version_unit.id)
@@ -274,8 +364,12 @@ def update_unit_override(selection_id: int, version_unit_id: int, body: UnitOver
 
 
 @router.patch("/admin/syllabus-selections/{selection_id}/topics/{version_topic_id}")
-def update_topic_override(selection_id: int, version_topic_id: int, body: TopicOverrideUpdate, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+def update_topic_override(selection_id: int, version_topic_id: int, body: TopicOverrideUpdate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     selection, version_topic = _validate_override_scope(db, selection_id, version_topic_id, SyllabusVersionTopic)
+    cohort = db.get(Cohort, selection.cohort_id)
+    if cohort is None:
+        raise HTTPException(status_code=404, detail="Cohort not found")
+    _require_college_syllabus_admin(db, user, cohort.college_id)
     override = db.scalars(select(CollegeTopicOverride).where(CollegeTopicOverride.selection_id == selection.id, CollegeTopicOverride.version_topic_id == version_topic.id)).first()
     if override is None:
         override = CollegeTopicOverride(selection_id=selection.id, version_topic_id=version_topic.id)
@@ -334,7 +428,20 @@ def get_my_selected_syllabus(
     student_profile = db.get(StudentStudyProfile, user.id)
     selected_for_discovery = bool(student_profile and student_profile.cohort_id == cohort_id)
     cohort = db.get(Cohort, cohort_id)
-    if cohort is None or (not is_platform_admin(db, user.id) and not selected_for_discovery and (membership is None and faculty_scope is None or user.college_id != cohort.college_id)):
+    if cohort is None:
+        raise HTTPException(status_code=404, detail="Syllabus not found")
+
+    # Explicit, active cohort relationships are the authorization source of
+    # truth. User.college_id is a legacy display/mapping field and may be null
+    # or stale for otherwise valid student/faculty accounts.
+    authorized = (
+        is_platform_admin(db, user.id)
+        or can_administer_college(db, user.id, cohort.college_id)
+        or selected_for_discovery
+        or membership is not None
+        or faculty_scope is not None
+    )
+    if not authorized:
         raise HTTPException(status_code=404, detail="Syllabus not found")
     selection = db.scalars(select(CollegeSyllabusSelection).where(
         CollegeSyllabusSelection.cohort_id == cohort_id, CollegeSyllabusSelection.is_active.is_(True))).first()

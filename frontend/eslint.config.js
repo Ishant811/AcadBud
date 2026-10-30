@@ -17,5 +17,12 @@ export default defineConfig([
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
+    rules: {
+      // Keep these React Compiler / effect lifecycle diagnostics visible.
+      // Existing pages intentionally perform async data synchronization in effects;
+      // these need focused refactors rather than blanket suppression.
+      'react-hooks/set-state-in-effect': 'warn',
+      'react-hooks/preserve-manual-memoization': 'warn',
+    },
   },
 ])

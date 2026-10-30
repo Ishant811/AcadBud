@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import get_current_user, is_platform_admin
-from app.models import ClassMembership, College, Cohort, CohortAccessRequest, FacultyAssignment, SemesterOffering, StudentStudyProfile, Subject, University, User
+from app.models import ClassMembership, College, CollegeAdminGrant, Cohort, CohortAccessRequest, FacultyAssignment, SemesterOffering, StudentStudyProfile, Subject, University, User
 from app.services.question_bank_access import can_manage_question_bank
 
 router = APIRouter(prefix="/me", tags=["My Context"])
@@ -73,6 +73,12 @@ def my_context(user: User = Depends(get_current_user), db: Session = Depends(get
     access_request = db.scalars(select(CohortAccessRequest).where(
         CohortAccessRequest.user_id == user.id,
     ).order_by(CohortAccessRequest.created_at.desc(), CohortAccessRequest.id.desc())).first()
+    admin_grants = list(db.execute(
+        select(CollegeAdminGrant, College)
+        .join(College, College.id == CollegeAdminGrant.college_id)
+        .where(CollegeAdminGrant.user_id == user.id)
+        .order_by(College.name)
+    ).all())
     return {
         "user": {"id": user.id, "email": user.email, "college_id": user.college_id},
         "college": {"id": college.id, "name": college.name, "slug": college.slug} if college else None,
@@ -89,6 +95,8 @@ def my_context(user: User = Depends(get_current_user), db: Session = Depends(get
             "access_request_status": access_request.status if access_request else None,
         } if profile else None,
         "is_platform_admin": is_platform_admin(db, user.id),
+        "is_college_admin": bool(admin_grants),
+        "college_admin_grants": [{"college_id": grant.college_id, "college_name": college_row.name, "granted_by_user_id": grant.granted_by_user_id, "created_at": grant.created_at} for grant, college_row in admin_grants],
         "can_manage_question_bank": can_manage_question_bank(db, user.id),
         "classes": _classes(db, user.id),
         "faculty_assignments": _assignments(db, user.id),

@@ -10,13 +10,13 @@ const DEFAULT_OPTIONS = [
 ];
 const EMPTY_FORM = {
   topic_id: "",
-  exam_year: String(new Date().getFullYear()),
-  exam_type: "end-sem",
-  question_no: "1",
+  exam_year: "",
+  exam_type: "",
+  question_no: "",
   paper_code: "",
   question_text: "",
-  marks: "5",
-  category: "pyq",
+  marks: "",
+  category: "",
   college: "",
   image: "",
   question_type: "descriptive",
@@ -28,7 +28,7 @@ const EMPTY_MATRIX = [
   ["", ""],
 ];
 
-export default function AdminQuestionBank({ questionBankApi, subjects }) {
+export default function AdminQuestionBank({ questionBankApi, subjects, isPlatformAdmin = false }) {
   const [topics, setTopics] = useState([]);
   const [questions, setQuestions] = useState([]);
   const [search, setSearch] = useState("");
@@ -151,13 +151,13 @@ export default function AdminQuestionBank({ questionBankApi, subjects }) {
     setForm({
       ...EMPTY_FORM,
       topic_id: String(question.topic_id),
-      exam_year: String(question.exam_year),
-      exam_type: question.exam_type,
-      question_no: question.question_no,
+      exam_year: question.exam_year == null ? "" : String(question.exam_year),
+      exam_type: question.exam_type || "",
+      question_no: question.question_no ?? "",
       paper_code: question.paper_code || "",
       question_text: question.question_text,
-      marks: String(question.marks),
-      category: question.category,
+      marks: question.marks == null ? "" : String(question.marks),
+      category: question.category || "",
       college: question.college || "",
       image: question.image || "",
       question_type: question.question_type || "descriptive",
@@ -284,6 +284,66 @@ export default function AdminQuestionBank({ questionBankApi, subjects }) {
       setError(
         `${e.message}${createdQuestion ? " The question itself was saved; it is now open for editing so you can retry the image or other update." : ""}`,
       );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function togglePublicVisibility(question) {
+    const next = !question.is_public;
+    const confirmText = next
+      ? "Mark this question public? It will only be anonymously visible if its syllabus version is also public and published."
+      : "Restrict this question from anonymous catalogue access?";
+    if (!window.confirm(confirmText)) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await questionBankApi.updateQuestion(question.id, { is_public: next });
+      setQuestions(await loadQuestions());
+      setNotice(next
+        ? "Question marked public. Anonymous access also requires its syllabus version to be public and published."
+        : "Question restricted from anonymous catalogue access.");
+    } catch (e) {
+      setError(e.message || "Could not update question visibility.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleVerification(question, field) {
+    const next = {
+      answer_verified: Boolean(question.answer_verified),
+      solution_verified: Boolean(question.solution_verified),
+    };
+    next[field] = !next[field];
+    if (next[field] && !window.confirm(`Verify the ${field === "answer_verified" ? "answer" : "solution"} for question #${question.id}? This is an administrative attestation that the content has been checked.`)) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await questionBankApi.updateQuestionVerification(question.id, next);
+      setQuestions(await loadQuestions());
+      setNotice(`${field === "answer_verified" ? "Answer" : "Solution"} verification updated.`);
+    } catch (e) {
+      setError(e.message || "Could not update verification status.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function toggleFrequencyVerification(question) {
+    const next = !question.frequency_verified;
+    if (next && !window.confirm(`Verify the paper identity and topic mapping for question #${question.id}? Only verified PYQs with a paper code are included in frequency data.`)) return;
+    setBusy(true);
+    setError("");
+    setNotice("");
+    try {
+      await questionBankApi.updateQuestionFrequencyVerification(question.id, { frequency_verified: next });
+      setQuestions(await loadQuestions());
+      setNotice(next ? "PYQ frequency mapping verified." : "PYQ frequency mapping marked unverified.");
+    } catch (e) {
+      setError(e.message || "Could not update PYQ frequency verification.");
     } finally {
       setBusy(false);
     }
@@ -426,6 +486,10 @@ export default function AdminQuestionBank({ questionBankApi, subjects }) {
         startEdit={startEdit}
         deleteQuestion={deleteQuestion}
         busy={busy}
+        isPlatformAdmin={isPlatformAdmin}
+        onTogglePublic={togglePublicVisibility}
+        onToggleVerification={toggleVerification}
+        onToggleFrequencyVerification={toggleFrequencyVerification}
       />
     </section>
   );

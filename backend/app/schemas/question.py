@@ -48,6 +48,10 @@ class QuestionOut(BaseModel):
     college: str | None
     image: str | None
     image_url: str | None
+    is_public: bool = False
+    answer_verified: bool = False
+    solution_verified: bool = False
+    frequency_verified: bool = False
     question_type: QuestionType = "descriptive"
     options: list[QuestionOption] | None = None
     answer_text: str | None = None
@@ -130,6 +134,7 @@ class QuestionCreate(BaseModel):
     category: str = Field(default="pyq", pattern=pattern_of(QUESTION_CATEGORIES))
     college: str | None = Field(default=None, max_length=100)
     image: str | None = Field(default=None, pattern=IMAGE_NAME_PATTERN)
+    is_public: bool = False
     question_type: QuestionType = "descriptive"
     options: list[QuestionOption] | None = None
     answer_text: str | None = Field(default=None, max_length=50000)
@@ -157,6 +162,7 @@ class QuestionUpdate(BaseModel):
     category: str | None = Field(default=None, pattern=pattern_of(QUESTION_CATEGORIES))
     college: str | None = Field(default=None, max_length=100)
     image: str | None = Field(default=None, pattern=IMAGE_NAME_PATTERN)
+    is_public: bool | None = None
     question_type: QuestionType | None = None
     options: list[QuestionOption] | None = None
     answer_text: str | None = Field(default=None, max_length=50000)
@@ -168,3 +174,21 @@ class QuestionUpdate(BaseModel):
 class ImageOut(BaseModel):
     filename: str
     url: str
+
+
+class QuestionVerificationUpdate(BaseModel):
+    answer_verified: bool
+    solution_verified: bool
+
+
+class QuestionAnswerRevealOut(BaseModel):
+    question_id: int
+    answer_text: str | None = None
+    solution_text: str | None = None
+    correct_option_keys: list[str] = Field(default_factory=list)
+    answer_verified: bool
+    solution_verified: bool
+
+
+class QuestionFrequencyVerificationUpdate(BaseModel):
+    frequency_verified: bool

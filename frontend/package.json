@@ -11,7 +11,8 @@
     "format": "prettier --write \"src/**/*.{js,jsx,css}\"",
     "format:check": "prettier --check \"src/**/*.{js,jsx,css}\"",
     "audit:css": "node scripts/audit-css-step1.mjs",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "verify:release": "npm run lint && npm test && npm run build"
   },
   "dependencies": {
     "@radix-ui/react-slot": "^1.2.3",

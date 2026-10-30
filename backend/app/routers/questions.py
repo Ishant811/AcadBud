@@ -10,12 +10,13 @@ from sqlalchemy.orm import Session
 
 from app.core.constants import QUESTION_CATEGORIES, pattern_of
 from app.core.database import get_db
-from app.core.deps import require_admin, require_question_editor
+from app.core.deps import get_current_user, require_admin, require_question_editor
 from app.models import AuditEvent, Question, QuestionBankContributor, Subject, Topic, Unit, User
-from app.schemas.question import QuestionCreate, QuestionOut, QuestionUpdate
+from app.schemas.question import QuestionCreate, QuestionOut, QuestionUpdate, QuestionVerificationUpdate, QuestionAnswerRevealOut, QuestionFrequencyVerificationUpdate
 from pydantic import BaseModel, EmailStr
 from app.services import questions as service
 from app.services.authorization import is_platform_admin
+from app.services.catalogue_access import accessible_topic_ids, question_is_accessible, selected_college_name
 
 router = APIRouter(prefix="/questions", tags=["Questions (admin)"])
 
@@ -117,6 +118,8 @@ def import_questions_csv(
     if missing:
         raise HTTPException(status_code=422, detail=f"CSV is missing required columns: {', '.join(missing)}")
     rows = list(reader)
+    if not is_platform_admin(db, _editor.id) and any((row.get("is_public") or "").strip().lower() in {"1", "true", "yes"} for row in rows):
+        raise HTTPException(status_code=403, detail="Only platform admins can publish questions to the public catalogue")
     if len(rows) > 500:
         raise HTTPException(status_code=413, detail="Import at most 500 questions per CSV file")
 
@@ -156,6 +159,7 @@ def import_questions_csv(
                 "question_text": row["question_text"],
                 "marks": int(row["marks"]),
                 "category": row.get("category") or "pyq",
+                "is_public": (row.get("is_public", "").strip().lower() in {"1", "true", "yes"}),
                 "college": row.get("college") or None,
                 "image": row.get("image") or None,
                 "question_type": row.get("question_type") or "descriptive",
@@ -210,10 +214,109 @@ def create_question(
     _editor: User = Depends(require_question_editor),
     db: Session = Depends(get_db),
 ):
+    if body.is_public and not is_platform_admin(db, _editor.id):
+        raise HTTPException(status_code=403, detail="Only platform admins can publish questions to the public catalogue")
     try:
         return service.create_question(db, body.model_dump(), created_by_user_id=_editor.id)
     except service.QuestionError as error:
         raise HTTPException(status_code=error.status_code, detail=error.detail)
+
+
+@router.patch("/{question_id}/verification", response_model=QuestionOut)
+def update_question_verification(
+    question_id: int,
+    body: QuestionVerificationUpdate,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Mark answer/solution content verified; only platform admins can attest to it."""
+    question = _get_or_404(db, question_id)
+    options = question.options
+    if isinstance(options, str):
+        try:
+            options = json.loads(options)
+        except json.JSONDecodeError:
+            options = None
+    has_correct_option = isinstance(options, list) and any(
+        isinstance(option, dict) and option.get("is_correct") is True for option in options
+    )
+    if body.answer_verified and not ((question.answer_text or "").strip() or has_correct_option):
+        raise HTTPException(status_code=422, detail="Cannot verify an answer when no answer text or correct option is available")
+    if body.solution_verified and not (question.solution_text or "").strip():
+        raise HTTPException(status_code=422, detail="Cannot verify a solution when no solution text is available")
+    question.answer_verified = body.answer_verified
+    question.solution_verified = body.solution_verified
+    db.add(AuditEvent(
+        actor_user_id=admin.id, action="question.answer_verification_changed",
+        resource_type="question", resource_id=str(question.id),
+        event_data={"answer_verified": body.answer_verified, "solution_verified": body.solution_verified},
+    ))
+    db.commit()
+    db.refresh(question)
+    return question
+
+
+@router.patch("/{question_id}/frequency-verification", response_model=QuestionOut)
+def update_question_frequency_verification(
+    question_id: int,
+    body: QuestionFrequencyVerificationUpdate,
+    admin: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+):
+    """Attest a positive PYQ paper/topic mapping for frequency aggregation."""
+    question = _get_or_404(db, question_id)
+    if body.frequency_verified:
+        if question.category != "pyq":
+            raise HTTPException(status_code=422, detail="Only official PYQs can be included in frequency data")
+        if not (question.paper_code or "").strip():
+            raise HTTPException(status_code=422, detail="A verified paper/set code is required for frequency data")
+        if question.exam_year is None or not (question.exam_type or "").strip() or question.topic_id is None:
+            raise HTTPException(status_code=422, detail="Paper identity and topic mapping must be complete")
+    question.frequency_verified = body.frequency_verified
+    db.add(AuditEvent(
+        actor_user_id=admin.id, action="question.frequency_verification_changed",
+        resource_type="question", resource_id=str(question.id),
+        event_data={"frequency_verified": body.frequency_verified, "exam_year": question.exam_year,
+                    "exam_type": question.exam_type, "paper_code": question.paper_code, "topic_id": question.topic_id},
+    ))
+    db.commit()
+    db.refresh(question)
+    return question
+
+
+@router.get("/{question_id}/answer", response_model=QuestionAnswerRevealOut)
+def reveal_verified_question_answer(
+    question_id: int,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Return only explicitly verified answer/solution content for an accessible question."""
+    question = db.get(Question, question_id)
+    if question is None:
+        raise HTTPException(status_code=404, detail="Question not found")
+    public_ids, selected_ids = accessible_topic_ids(db, user)
+    if not question_is_accessible(question, public_ids, selected_ids, selected_college_name(db, user)):
+        raise HTTPException(status_code=404, detail="Question not found")
+    correct_keys: list[str] = []
+    options = question.options
+    if isinstance(options, str):
+        try:
+            options = json.loads(options)
+        except json.JSONDecodeError:
+            options = None
+    if question.answer_verified and isinstance(options, list):
+        correct_keys = [
+            str(option.get("key")) for option in options
+            if isinstance(option, dict) and option.get("is_correct") is True and option.get("key") is not None
+        ]
+    return {
+        "question_id": question.id,
+        "answer_text": question.answer_text if question.answer_verified else None,
+        "solution_text": question.solution_text if question.solution_verified else None,
+        "correct_option_keys": correct_keys,
+        "answer_verified": bool(question.answer_verified),
+        "solution_verified": bool(question.solution_verified),
+    }
 
 
 @router.get("/{question_id}", response_model=QuestionOut)
@@ -233,10 +336,13 @@ def update_question(
     db: Session = Depends(get_db),
 ):
     question = _get_or_404(db, question_id)
+    changes = body.model_dump(exclude_unset=True)
+    if "is_public" in changes and changes["is_public"] is not None and not is_platform_admin(db, _editor.id):
+        raise HTTPException(status_code=403, detail="Only platform admins can change public catalogue visibility")
     if not is_platform_admin(db, _editor.id) and question.created_by_user_id != _editor.id:
         raise HTTPException(status_code=403, detail="Contributors can edit only questions they created")
     try:
-        return service.update_question(db, question, body.model_dump(exclude_unset=True))
+        return service.update_question(db, question, changes, updated_by_user_id=_editor.id)
     except service.QuestionError as error:
         raise HTTPException(status_code=error.status_code, detail=error.detail)
 
@@ -250,5 +356,5 @@ def delete_question(
     question = _get_or_404(db, question_id)
     if not is_platform_admin(db, _editor.id) and question.created_by_user_id != _editor.id:
         raise HTTPException(status_code=403, detail="Contributors can delete only questions they created")
-    service.delete_question(db, question)
+    service.delete_question(db, question, deleted_by_user_id=_editor.id)
     return Response(status_code=204)

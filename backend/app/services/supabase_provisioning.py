@@ -106,6 +106,7 @@ def provision_verified_supabase_identity(
     verified_email: str,
     registration_mode: str,
     invitation_token: str | None,
+    full_name: str | None = None,
 ) -> User:
     """Create a new app user + provider mapping after verified-email bootstrap.
 
@@ -116,6 +117,8 @@ def provision_verified_supabase_identity(
     """
     email = verified_email.strip().lower()
     provider_subject = subject.strip()
+    display_name = " ".join(full_name.split())[:120] if isinstance(full_name, str) else ""
+    display_name = display_name or None
     if not email or not provider_subject:
         raise SupabaseProvisioningError("A verified email and provider identity are required.", status_code=400)
     if registration_mode not in VALID_REGISTRATION_MODES:
@@ -130,6 +133,8 @@ def provision_verified_supabase_identity(
             raise SupabaseProvisioningError(
                 "The verified email has changed since this identity was linked. Contact an administrator for review."
             )
+        if display_name and not user.full_name:
+            user.full_name = display_name
         return user
 
     existing_users = list(db.scalars(
@@ -180,6 +185,7 @@ def provision_verified_supabase_identity(
     role = invitation.role if invitation else "student"
     user = User(
         email=email,
+        full_name=display_name,
         password_hash=None,
         role=role,
         college_id=cohort.college_id if cohort else None,

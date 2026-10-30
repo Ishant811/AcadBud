@@ -11,12 +11,16 @@ if "bcrypt" not in sys.modules and importlib.util.find_spec("bcrypt") is None:
     sys.modules["bcrypt"] = types.SimpleNamespace()
 
 from app.core.database import Base
-from app.models import College, Cohort, Program, Subject, Unit, Topic, User, Question, Bookmark, Progress, StudyPlanItem
+from app.models import (College, Cohort, Program, Subject, Unit, Topic, User, Question, Bookmark, Progress, StudyPlanItem, ClassMembership, StudentStudyProfile, CollegeSyllabusSelection, SyllabusVersion, SyllabusVersionSubject, SyllabusVersionUnit, SyllabusVersionTopic)
 from app.routers.learning_tools import (
     add_bookmark, create_study_plan_item, generate_study_plan,
     list_bookmarks, remove_bookmark, update_study_plan_item,
+    record_practice_attempt, list_practice_attempts, summarize_practice_attempts,
 )
-from app.schemas.learning_tools import BookmarkCreate, StudyPlanCreate, StudyPlanGenerate, StudyPlanUpdate
+from app.schemas.learning_tools import (
+    BookmarkCreate, BookmarkOut, StudyPlanCreate, StudyPlanGenerate, StudyPlanUpdate,
+    PracticeAttemptCreate,
+)
 
 
 class LearningToolsTests(unittest.TestCase):
@@ -48,6 +52,21 @@ class LearningToolsTests(unittest.TestCase):
         self.db.flush()
         self.question = Question(topic_id=self.topic1.id, exam_year=2025, exam_type="end-sem", question_no="1a", question_text="Find the rank", marks=5, category="pyq")
         self.db.add(self.question)
+        self.db.flush()
+        self.db.add(ClassMembership(user_id=self.user.id, cohort_id=self.cohort.id, role="student", is_active=True))
+        version = SyllabusVersion(code="STUDENT-TEST", title="Student test syllabus", academic_year="2026-2027", status="published")
+        self.db.add(version); self.db.flush()
+        version_subject = SyllabusVersionSubject(syllabus_version_id=version.id, subject_id=self.subject.id, position=1)
+        self.db.add(version_subject); self.db.flush()
+        version_unit = SyllabusVersionUnit(version_subject_id=version_subject.id, unit_id=self.unit.id, position=1)
+        self.db.add(version_unit); self.db.flush()
+        self.db.add_all([
+            SyllabusVersionTopic(version_unit_id=version_unit.id, topic_id=self.topic1.id, position=1),
+            SyllabusVersionTopic(version_unit_id=version_unit.id, topic_id=self.topic2.id, position=2),
+        ])
+        selection = CollegeSyllabusSelection(cohort_id=self.cohort.id, syllabus_version_id=version.id, is_active=True)
+        self.db.add(selection)
+        self.db.add(StudentStudyProfile(user_id=self.user.id, college_id=self.college.id, cohort_id=self.cohort.id, setup_complete=True))
         self.db.commit()
 
     def tearDown(self):
@@ -66,6 +85,120 @@ class LearningToolsTests(unittest.TestCase):
         self.assertEqual(hidden.exception.status_code, 404)
         remove_bookmark(bookmark["id"], self.user, self.db)
         self.assertEqual(list_bookmarks(self.user, self.db), [])
+
+    def test_bookmark_read_contract_supports_reopening_and_safe_rich_preview(self):
+        self.question.question_no = "2b"
+        self.question.paper_code = "MATH-2025-A"
+        self.question.question_type = "single_choice"
+        self.question.options = [
+            {"key": "A", "text": "\\(x^2\\)", "is_correct": True},
+            {"key": "B", "text": "\\(x^3\\)", "is_correct": False},
+        ]
+        self.question.matrix_data = [["\\(a_{11}\\)", "\\(a_{12}\\)"]]
+        self.question.answer_text = "PRIVATE ANSWER"
+        self.question.solution_text = "PRIVATE SOLUTION"
+        self.question.image = "matrix-diagram.png"
+        self.db.commit()
+
+        bookmark = add_bookmark(BookmarkCreate(question_id=self.question.id), self.user, self.db)
+        payload = BookmarkOut.model_validate(bookmark).model_dump()
+
+        self.assertEqual(payload["topic_id"], self.topic1.id)
+        self.assertEqual(payload["subject_id"], self.subject.id)
+        self.assertEqual(payload["question_no"], "2b")
+        self.assertEqual(payload["paper_code"], "MATH-2025-A")
+        self.assertEqual(payload["options"][0]["text"], "\\(x^2\\)")
+        self.assertNotIn("is_correct", payload["options"][0])
+        self.assertEqual(payload["matrix_data"], [["\\(a_{11}\\)", "\\(a_{12}\\)"]])
+        self.assertTrue(payload["image_url"].endswith("matrix-diagram.png"))
+        self.assertNotIn("answer_text", payload)
+        self.assertNotIn("solution_text", payload)
+
+    def test_practice_attempts_are_server_graded_only_with_verified_choice_keys(self):
+        self.question.question_type = "single_choice"
+        self.question.options = [
+            {"key": "A", "text": "Correct", "is_correct": True},
+            {"key": "B", "text": "Wrong", "is_correct": False},
+        ]
+        self.question.answer_verified = True
+        self.question.answer_text = "PRIVATE ANSWER"
+        self.question.solution_text = "PRIVATE SOLUTION"
+        self.question.solution_verified = True
+        self.db.commit()
+
+        correct = record_practice_attempt(PracticeAttemptCreate(question_id=self.question.id, selected_option_keys=["A"]), self.user, self.db)
+        incorrect = record_practice_attempt(PracticeAttemptCreate(question_id=self.question.id, selected_option_keys=["B"]), self.user, self.db)
+        self.assertEqual(correct["outcome"], "correct")
+        self.assertEqual(incorrect["outcome"], "incorrect")
+        self.assertTrue(correct["answer_was_verified"])
+        self.assertNotIn("answer_text", correct)
+        self.assertNotIn("solution_text", correct)
+        self.assertNotIn("correct_option_keys", correct)
+        history = list_practice_attempts(limit=50, offset=0, subject_id=None, topic_id=None, category=None, outcome=None, user=self.user, db=self.db)
+        self.assertEqual(history["total"], 2)
+        self.assertEqual(history["items"][0]["attempt_count"], 2)
+        summary = summarize_practice_attempts(14, self.user, self.db)
+        self.assertEqual(summary["total_attempts"], 2)
+        self.assertEqual(summary["correct"], 1)
+        self.assertEqual(summary["incorrect"], 1)
+
+    def test_written_practice_attempt_is_never_auto_graded(self):
+        self.question.question_type = "descriptive"
+        self.question.answer_verified = True
+        self.question.answer_text = "REFERENCE ANSWER"
+        self.db.commit()
+        result = record_practice_attempt(PracticeAttemptCreate(question_id=self.question.id, submitted_answer="My working"), self.user, self.db)
+        self.assertEqual(result["outcome"], "needs_review")
+        self.assertFalse(result["answer_was_verified"])
+        self.assertEqual(result["submitted_answer"], "My working")
+        self.assertNotIn("answer_text", result)
+
+    def test_practice_attempt_history_is_user_scoped_and_honours_filters(self):
+        self.question.question_type = "single_choice"
+        self.question.options = [{"key": "A", "text": "A", "is_correct": True}, {"key": "B", "text": "B", "is_correct": False}]
+        self.question.answer_verified = True
+        self.db.commit()
+        record_practice_attempt(PracticeAttemptCreate(question_id=self.question.id, selected_option_keys=["A"]), self.user, self.db)
+        scoped = list_practice_attempts(limit=1, offset=0, subject_id=None, topic_id=self.topic1.id, category=None, outcome="correct", user=self.user, db=self.db)
+        self.assertEqual(scoped["total"], 1)
+        self.assertEqual(len(scoped["items"]), 1)
+        outsider = list_practice_attempts(limit=50, offset=0, subject_id=None, topic_id=None, category=None, outcome=None, user=self.other, db=self.db)
+        self.assertEqual(outsider["total"], 0)
+        with self.assertRaises(HTTPException) as hidden:
+            record_practice_attempt(PracticeAttemptCreate(question_id=self.question.id, selected_option_keys=["A"]), self.other, self.db)
+        self.assertEqual(hidden.exception.status_code, 404)
+
+    def test_revision_queue_includes_last_attempt_status_without_answer_data(self):
+        self.question.question_type = "single_choice"
+        self.question.options = [{"key": "A", "text": "A", "is_correct": True}, {"key": "B", "text": "B", "is_correct": False}]
+        self.question.answer_verified = True
+        self.question.answer_text = "PRIVATE"
+        self.db.commit()
+        add_bookmark(BookmarkCreate(question_id=self.question.id), self.user, self.db)
+        record_practice_attempt(PracticeAttemptCreate(question_id=self.question.id, selected_option_keys=["B"]), self.user, self.db)
+        bookmark = list_bookmarks(self.user, self.db)[0]
+        self.assertEqual(bookmark["last_attempt_outcome"], "incorrect")
+        self.assertEqual(bookmark["attempt_count"], 1)
+        self.assertIsNotNone(bookmark["last_attempted_at"])
+        self.assertNotIn("answer_text", bookmark)
+
+    def test_bookmarks_reject_other_college_practice_questions(self):
+        other_college_question = Question(
+            topic_id=self.topic1.id, exam_year=2025, exam_type="quiz", question_no="P1",
+            question_text="Other college practice", marks=2, category="practice", college="Other College",
+        )
+        self.db.add(other_college_question); self.db.commit()
+        with self.assertRaises(HTTPException) as error:
+            add_bookmark(BookmarkCreate(question_id=other_college_question.id), self.user, self.db)
+        self.assertEqual(error.exception.status_code, 404)
+
+    def test_topic_write_requires_active_selected_published_syllabus(self):
+        outsider = User(email="outsider@example.test", password_hash="x", college_id=self.college.id)
+        self.db.add(outsider); self.db.commit()
+        with self.assertRaises(HTTPException) as error:
+            create_study_plan_item(StudyPlanCreate(title="Out of scope", scheduled_for=date(2026, 10, 12), topic_id=self.topic1.id), outsider, self.db)
+        self.assertEqual(error.exception.status_code, 404)
+        self.assertEqual(self.db.query(StudyPlanItem).filter_by(user_id=outsider.id).count(), 0)
 
     def test_study_plan_items_are_private_and_completion_is_timestamped(self):
         item = create_study_plan_item(StudyPlanCreate(title="Revise rank", scheduled_for=date(2026, 10, 12), topic_id=self.topic1.id), self.user, self.db)

@@ -3,6 +3,7 @@ import os
 import subprocess
 import sys
 import tempfile
+from contextlib import closing
 import unittest
 from pathlib import Path
 
@@ -40,6 +41,7 @@ class AlembicBaselineTests(unittest.TestCase):
                 self.assertTrue(inspector.has_table("auth_identities"))
                 user_columns = {column["name"]: column for column in inspector.get_columns("users")}
                 self.assertTrue(user_columns["password_hash"]["nullable"])
+                self.assertTrue(user_columns["full_name"]["nullable"])
                 with engine.connect() as connection:
                     check_migration_state(engine)
                     version = connection.exec_driver_sql(
@@ -59,7 +61,7 @@ class AlembicBaselineTests(unittest.TestCase):
                 cwd=BACKEND_DIR, env=environment, check=True, capture_output=True, text=True,
             )
             import sqlite3
-            with sqlite3.connect(db_path) as connection:
+            with closing(sqlite3.connect(db_path)) as connection, connection:
                 connection.execute(
                     "INSERT INTO programs (id, college, branch, year, semester) VALUES (7, 'Legacy College', 'CSE', 1, 1)"
                 )
@@ -84,7 +86,7 @@ class AlembicBaselineTests(unittest.TestCase):
                 [sys.executable, "-m", "alembic", "upgrade", "head"],
                 cwd=BACKEND_DIR, env=environment, check=True, capture_output=True, text=True,
             )
-            with sqlite3.connect(db_path) as connection:
+            with closing(sqlite3.connect(db_path)) as connection, connection:
                 mapping = connection.execute(
                     "SELECT program_id, legacy_college_label, legacy_branch, legacy_year, legacy_semester, review_status "
                     "FROM legacy_program_mappings"

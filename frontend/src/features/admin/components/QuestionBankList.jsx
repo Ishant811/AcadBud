@@ -8,6 +8,10 @@ export default function QuestionBankList({
   startEdit,
   deleteQuestion,
   busy,
+  isPlatformAdmin = false,
+  onTogglePublic,
+  onToggleVerification,
+  onToggleFrequencyVerification,
 }) {
   return (
     <div className="question-admin-list">
@@ -38,6 +42,10 @@ export default function QuestionBankList({
                     {question.question_type || "descriptive"} · {question.marks}{" "}
                     marks
                   </span>
+                  <span className="pill">{question.is_public ? "Public candidate" : "Restricted"}</span>
+                  <span className="pill">Answer: {question.answer_verified ? "verified" : "unverified"}</span>
+                  <span className="pill">Solution: {question.solution_verified ? "verified" : "unverified"}</span>
+                  {question.category === "pyq" && <span className="pill">Frequency: {question.frequency_verified ? "verified" : "unverified"}</span>}
                 </div>
                 <b>
                   {topic
@@ -88,6 +96,22 @@ export default function QuestionBankList({
                 >
                   Edit
                 </button>
+                {isPlatformAdmin && (
+                  <>
+                    <button className="btn btn-quiet" type="button" onClick={() => onTogglePublic?.(question)} disabled={busy}>
+                      {question.is_public ? "Restrict public" : "Mark public"}
+                    </button>
+                    <button className="btn btn-quiet" type="button" onClick={() => onToggleVerification?.(question, "answer_verified")} disabled={busy || (!question.answer_text && !question.options?.some((option) => option.is_correct))}>
+                      {question.answer_verified ? "Unverify answer" : "Verify answer"}
+                    </button>
+                    <button className="btn btn-quiet" type="button" onClick={() => onToggleVerification?.(question, "solution_verified")} disabled={busy || !question.solution_text}>
+                      {question.solution_verified ? "Unverify solution" : "Verify solution"}
+                    </button>
+                    {question.category === "pyq" && <button className="btn btn-quiet" type="button" onClick={() => onToggleFrequencyVerification?.(question)} disabled={busy || (!question.frequency_verified && !question.paper_code)}>
+                      {question.frequency_verified ? "Unverify frequency" : "Verify frequency mapping"}
+                    </button>}
+                  </>
+                )}
                 <button
                   className="btn btn-danger"
                   type="button"

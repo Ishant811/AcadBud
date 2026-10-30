@@ -1,17 +1,39 @@
 import { useEffect, useRef, useState } from "react";
 
+const DISPLAY_MODES = new Set(["system", "light", "dark"]);
+export const THEME_PALETTES = [
+  "lavender-orbit",
+  "peach-soda",
+  "ocean-pop",
+  "mint-arcade",
+  "berry-blossom",
+  "graphite-neon",
+];
+
 function readTheme() {
   try {
-    return localStorage.getItem("acadbud_theme_v2") || "dark";
+    const saved = localStorage.getItem("acadbud_theme_v2") || localStorage.getItem("acadbud_theme") || "system";
+    return DISPLAY_MODES.has(saved) ? saved : "system";
   } catch {
-    return "dark";
+    return "system";
+  }
+}
+
+function readPalette() {
+  try {
+    const saved = localStorage.getItem("acadbud_palette_v1") || "lavender-orbit";
+    return THEME_PALETTES.includes(saved) ? saved : "lavender-orbit";
+  } catch {
+    return "lavender-orbit";
   }
 }
 
 function readSidebarCollapsed() {
   try {
     const saved = localStorage.getItem("acadbud_sidebar_collapsed_v2");
-    return saved === null ? true : saved === "true";
+    // A first-time user should meet the full navigation. They can collapse it
+    // deliberately; saved preferences remain respected on later visits.
+    return saved === null ? false : saved === "true";
   } catch {
     return true;
   }
@@ -20,6 +42,7 @@ function readSidebarCollapsed() {
 /** Owns persisted appearance preferences and responsive shell interactions. */
 export function useWorkspaceShell() {
   const [theme, setTheme] = useState(readTheme);
+  const [palette, setPalette] = useState(readPalette);
   const [sidebarCollapsed, setSidebarCollapsed] =
     useState(readSidebarCollapsed);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -29,18 +52,31 @@ export function useWorkspaceShell() {
   const previousDrawerFocusRef = useRef(null);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme;
-    document.documentElement.style.colorScheme = theme;
-    const themeColor = document.querySelector('meta[name="theme-color"]');
-    if (themeColor)
-      themeColor.content = theme === "dark" ? "#0E1014" : "#F4F4EF";
+    const root = document.documentElement;
+    const media = window.matchMedia("(prefers-color-scheme: dark)");
+    const applyTheme = () => {
+      const resolved = theme === "system" ? (media.matches ? "dark" : "light") : theme;
+      root.dataset.theme = resolved;
+      root.dataset.themePreference = theme;
+      root.dataset.palette = palette;
+      root.style.colorScheme = resolved;
+      const themeColor = document.querySelector('meta[name="theme-color"]');
+      if (themeColor) {
+        const background = window.getComputedStyle(root).getPropertyValue("--bg").trim();
+        themeColor.content = background || (resolved === "dark" ? "#141426" : "#F7F5FF");
+      }
+    };
+    applyTheme();
+    if (theme === "system") media.addEventListener?.("change", applyTheme);
     try {
       localStorage.setItem("acadbud_theme_v2", theme);
       localStorage.setItem("acadbud_theme", theme);
+      localStorage.setItem("acadbud_palette_v1", palette);
     } catch {
       /* Storage may be disabled. */
     }
-  }, [theme]);
+    return () => media.removeEventListener?.("change", applyTheme);
+  }, [theme, palette]);
 
   useEffect(() => {
     try {
@@ -103,16 +139,18 @@ export function useWorkspaceShell() {
       )
         return;
       event.preventDefault();
-      setMobileSearchOpen(true);
-      searchInputRef.current?.focus();
+      if (window.matchMedia("(max-width: 760px)").matches) {
+        setMobileSearchOpen(true);
+      } else {
+        searchInputRef.current?.focus();
+      }
     };
     window.addEventListener("keydown", onShortcut);
     return () => window.removeEventListener("keydown", onShortcut);
   }, []);
 
-  useEffect(() => {
-    if (mobileSearchOpen) searchInputRef.current?.focus();
-  }, [mobileSearchOpen]);
+  // The active shell owns the mobile search input and focuses that visible control.
+  // This hook keeps the desktop shortcut target only; do not focus a hidden desktop field on mobile.
 
   useEffect(() => {
     if (!mobileSearchOpen) return undefined;
@@ -130,9 +168,11 @@ export function useWorkspaceShell() {
     searchInputRef,
     setMobileDrawerOpen,
     setMobileSearchOpen,
+    setPalette,
     setSidebarCollapsed,
     setTheme,
     sidebarCollapsed,
+    palette,
     theme,
   };
 }

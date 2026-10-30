@@ -102,7 +102,8 @@ def register(body: RegisterIn, db: Session = Depends(get_db), request: Request =
                 db.rollback()
                 raise HTTPException(status_code=400, detail="Invitation is invalid, expired, revoked or already used")
             db.refresh(invitation)
-        user = User(email=email, password_hash=hash_password(body.password), role=(invitation.role if invitation else "student"), college_id=(cohort.college_id if cohort else None))
+        full_name = " ".join(body.full_name.split())[:120] if body.full_name else None
+        user = User(email=email, full_name=full_name or None, password_hash=hash_password(body.password), role=(invitation.role if invitation else "student"), college_id=(cohort.college_id if cohort else None))
         db.add(user)
         db.flush()
         if invitation is not None and cohort is not None:
@@ -140,6 +141,7 @@ def me(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     return {
         "id": user.id,
         "email": user.email,
+        "full_name": user.full_name,
         "role": user.role,
         "college_id": user.college_id,
         "is_platform_admin": is_platform_admin(db, user.id),
@@ -175,6 +177,19 @@ def bootstrap_supabase_identity(
 
     subject = str(profile.get("id", ""))
     email = str(profile.get("email", "")).strip().lower()
+    metadata = profile.get("user_metadata")
+    raw_full_name = metadata.get("full_name") if isinstance(metadata, dict) else None
+    full_name = " ".join(raw_full_name.split())[:120] if isinstance(raw_full_name, str) else None
+    full_name = full_name or None
+    # Email confirmation links commonly open in a new browser tab, where the
+    # original tab's sessionStorage invitation token is unavailable. Recover the
+    # token captured at signup from provider metadata as a fallback; the normal
+    # provisioning service still validates its hash, expiry, email, role and
+    # single-use claim transactionally before granting any access.
+    metadata_invitation = metadata.get("acadbud_invitation_token") if isinstance(metadata, dict) else None
+    if not isinstance(metadata_invitation, str) or not metadata_invitation.strip() or len(metadata_invitation) > 256:
+        metadata_invitation = None
+    invitation_token = body.invitation_token or metadata_invitation
     token_email = str(claims.get("email", "")).strip().lower()
     if not subject or subject != claims.get("sub") or not email or token_email != email:
         raise HTTPException(status_code=401, detail="Invalid Supabase identity profile")
@@ -196,8 +211,13 @@ def bootstrap_supabase_identity(
                 subject=subject,
                 verified_email=email,
                 registration_mode=current_registration_mode(db),
-                invitation_token=body.invitation_token,
+                invitation_token=invitation_token,
+                full_name=full_name,
             )
+        # Backfill a display name from the provider only when an existing linked
+        # account has none. Never overwrite a profile name the user already has.
+        if full_name and not user.full_name:
+            user.full_name = full_name
         db.commit()
         db.refresh(user)
         # The hook needed the invitation token transiently; a successful bootstrap
@@ -222,6 +242,7 @@ def bootstrap_supabase_identity(
     return {
         "id": user.id,
         "email": user.email,
+        "full_name": user.full_name,
         "role": user.role,
         "college_id": user.college_id,
         "is_platform_admin": is_platform_admin(db, user.id),

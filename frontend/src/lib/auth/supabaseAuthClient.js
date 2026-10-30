@@ -172,12 +172,16 @@ export function createSupabaseAuthClient({
     }
   }
 
-  async function signUp({ email, password, redirectTo, invitationToken, captchaToken }) {
+  async function signUp({ email, password, fullName, redirectTo, invitationToken, captchaToken }) {
     const normalizedEmail = normalizeEmail(email);
     const payload = { email: normalizedEmail, password };
-    // The Before User Created hook checks this against a hashed, email-bound
-    // invitation. The backend clears this metadata after it has been consumed.
-    if (invitationToken) payload.data = { acadbud_invitation_token: String(invitationToken).trim() };
+    // Display name is ordinary user metadata; the invitation bearer is transient
+    // provisioning metadata checked by the server-side hook and cleared after use.
+    const userMetadata = {};
+    const normalizedName = String(fullName || "").trim().replace(/\s+/g, " ").slice(0, 120);
+    if (normalizedName) userMetadata.full_name = normalizedName;
+    if (invitationToken) userMetadata.acadbud_invitation_token = String(invitationToken).trim();
+    if (Object.keys(userMetadata).length) payload.data = userMetadata;
     if (captchaToken) payload.gotrue_meta_security = { captcha_token: String(captchaToken).trim() };
     const query = redirectTo ? `?redirect_to=${encodeURIComponent(redirectTo)}` : "";
     const result = await request("signup", { body: payload, query });

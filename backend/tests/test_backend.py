@@ -106,7 +106,7 @@ class SeedProblemTests(unittest.TestCase):
         engine = make_engine()
         with tempfile.TemporaryDirectory() as folder:
             for name, content in files.items():
-                (Path(folder) / f"{name}.csv").write_text(content)
+                (Path(folder) / f"{name}.csv").write_text(content, encoding="utf-8", newline="")
             with Session(engine) as session:
                 reports = {r.name: r for r in run_all(session, Path(folder))}
                 counts = {
@@ -170,6 +170,18 @@ class SeedProblemTests(unittest.TestCase):
 
 
 class FrequencyTests(SeededDatabase):
+    def setUp(self):
+        super().setUp()
+        # The frequency algorithm now intentionally ignores unverified legacy
+        # mappings. Give this algorithm-focused fixture explicit paper identity
+        # and an explicit verification attestation.
+        questions = self.session.query(Question).filter(Question.category == "pyq").all()
+        for question in questions:
+            if not question.paper_code:
+                question.paper_code = f"verified-{question.exam_year}-{question.exam_type}"
+            question.frequency_verified = True
+        self.session.commit()
+
     def by_code(self, result):
         return {t["code"]: t for t in result["topics"]}
 
@@ -177,7 +189,7 @@ class FrequencyTests(SeededDatabase):
         result = calculate_pyq_frequency(self.session, self.subject_id("PHY101"), years=5)
         self.assertEqual(result["total_papers"], 5)
         self.assertEqual((result["window_start"], result["window_end"]), (2021, 2025))
-        self.assertEqual(result["papers"][0], {"exam_year": 2025, "exam_type": "mid-sem", "paper_code": None})
+        self.assertEqual(result["papers"][0], {"exam_year": 2025, "exam_type": "mid-sem", "paper_code": "verified-2025-mid-sem"})
 
     def test_distinct_paper_codes_count_as_separate_official_papers(self):
         topic_id = self.session.query(Topic.id).filter(Topic.code == "PHY101-U1-T1").scalar()
@@ -190,6 +202,7 @@ class FrequencyTests(SeededDatabase):
             question_text="Question from a separate official set",
             marks=2,
             category="pyq",
+            frequency_verified=True,
         )
         self.session.add(duplicate_set_question)
         self.session.commit()
@@ -221,20 +234,22 @@ class FrequencyTests(SeededDatabase):
         self.assertEqual((result["window_start"], result["window_end"]), (2025, 2025))
         self.assertEqual(result["total_papers"], 2)
         topics = self.by_code(result)
-        self.assertEqual(topics["PHY101-U1-T1"]["question_count"], 0)
+        self.assertIsNone(topics["PHY101-U1-T1"]["question_count"])
         self.assertEqual(topics["PHY101-U2-T1"]["weightage"], 55.6)
 
     def test_subject_without_papers_returns_zeros(self):
         result = calculate_pyq_frequency(self.session, self.subject_id("PHY102"))
-        self.assertEqual(result["total_papers"], 0)
+        self.assertIsNone(result["total_papers"])
+        self.assertFalse(result["frequency_available"])
         self.assertIsNone(result["window_start"])
-        self.assertTrue(all(t["papers_with_topic"] == 0 and t["weightage"] == 0.0 for t in result["topics"]))
+        self.assertTrue(all(not t["frequency_available"] and t["papers_with_topic"] is None and t["weightage"] is None for t in result["topics"]))
 
     def test_only_practice_papers_do_not_count(self):
         self.session.execute(text("update questions set category = 'practice', college = 'X' where category = 'pyq'"))
         self.session.commit()
         result = calculate_pyq_frequency(self.session, self.subject_id("PHY101"))
-        self.assertEqual(result["total_papers"], 0)
+        self.assertIsNone(result["total_papers"])
+        self.assertFalse(result["frequency_available"])
 
 
 class DashboardAndDeadlineTests(SeededDatabase):

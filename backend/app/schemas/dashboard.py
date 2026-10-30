@@ -14,6 +14,7 @@ class SubjectProgressOut(BaseModel):
 
 
 class DashboardOut(BaseModel):
-    overall_percent: int
+    overall_percent: int | None
+    progress_available: bool = True
     subjects: list[SubjectProgressOut]
     next_deadlines: list[DeadlineOut]

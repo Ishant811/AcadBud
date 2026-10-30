@@ -47,7 +47,7 @@ export function AnnouncementsPage({
     ).values(),
   ];
   return (
-    <div className="page-stack announcements-page">
+    <div className="page-stack announcements-page nook-page-rebuild" data-workspace="announcements">
       <div className="page-intro-row">
         <div>
           <span className="eyebrow">CLASS UPDATES</span>

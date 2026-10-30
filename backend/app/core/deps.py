@@ -100,3 +100,17 @@ def require_question_editor(
     if not can_manage_question_bank(db, user.id):
         raise HTTPException(status_code=403, detail="Question-bank contributor access required")
     return user
+
+
+def get_optional_current_user(
+    creds: HTTPAuthorizationCredentials | None = Depends(bearer),
+    db: Session = Depends(get_db),
+) -> User | None:
+    """Resolve an optional session for public catalogue routes.
+
+    Missing credentials remain anonymous; supplied invalid credentials are not
+    silently downgraded to anonymous access.
+    """
+    if creds is None:
+        return None
+    return get_current_user(creds=creds, db=db)

@@ -1,7 +1,11 @@
+import { composeStudyRequest, snapshotStudyContext } from "../lib/studyCompanionContext.js";
+import { writeSessionValue } from "../lib/sessionStorage.js";
+import { markSignupJourneyPending } from "../lib/auth/signupJourney.js";
 export function createWorkspaceActions(dependencies) {
   const {
     aiContent,
     aiTask,
+    aiContext,
     workspaceApi,
     authApi,
     bookmarks,
@@ -16,6 +20,7 @@ export function createWorkspaceActions(dependencies) {
     loadPlan,
     loadProgress,
     setAiResult,
+    setAiResultContext,
     setBusy,
     setConsent,
     setError,
@@ -31,20 +36,28 @@ export function createWorkspaceActions(dependencies) {
     try {
       const result = await authApi.submit(mode, {
         email: data.get("email"),
+        ...(mode === "register" && data.get("full_name")
+          ? { full_name: data.get("full_name").trim() }
+          : {}),
         password: data.get("password"),
         ...(mode === "register" && data.get("invitation_token")
           ? { invitation_token: data.get("invitation_token").trim() }
           : {}),
+        ...(mode === "register" && data.get("captcha_token")
+          ? { captcha_token: data.get("captcha_token").trim() }
+          : {}),
       });
-      sessionStorage.setItem("acadbud_token", result.access_token);
+      if (mode === "register") markSignupJourneyPending();
+      const savedForRestore = writeSessionValue("acadbud_token", result.access_token);
       setToken(result.access_token);
-      setNotice(
-        mode === "register"
-          ? data.get("invitation_token")
-            ? "Account created and invitation redeemed."
-            : "Account created. College/class assignment is still pending."
-          : "Welcome back.",
-      );
+      const signedInMessage = mode === "register"
+        ? data.get("invitation_token")
+          ? "Account created and invitation redeemed."
+          : "Account created. College/class assignment is still pending."
+        : "Welcome back.";
+      setNotice(savedForRestore
+        ? signedInMessage
+        : `${signedInMessage} This tab is signed in, but browser storage prevented session restoration; refreshing may require signing in again.`);
     } catch (e2) {
       setError(e2.message);
     } finally {
@@ -231,6 +244,14 @@ export function createWorkspaceActions(dependencies) {
   async function askAI(e) {
     e.preventDefault();
     setAiResult(null);
+    setAiResultContext?.(null);
+    let content;
+    try {
+      content = composeStudyRequest(aiContext, aiContent);
+    } catch (error) {
+      setError(error.message || "The study request could not be prepared.");
+      return false;
+    }
     const selection = context?.student_selection;
     const level = [
       selection?.branch,
@@ -238,15 +259,16 @@ export function createWorkspaceActions(dependencies) {
     ]
       .filter(Boolean)
       .join(", ");
-    await runAction(
-      async () =>
-        setAiResult(
-          await workspaceApi.ai.runTask({
-            task: aiTask,
-            content: aiContent,
-            ...(level ? { level } : {}),
-          }),
-        ),
+    return await runAction(
+      async () => {
+        const result = await workspaceApi.ai.runTask({
+          task: aiTask,
+          content,
+          ...(level ? { level } : {}),
+        });
+        setAiResult(result);
+        setAiResultContext?.(snapshotStudyContext(aiContext));
+      },
       "AI response ready.",
     );
   }
@@ -281,18 +303,18 @@ export function createWorkspaceActions(dependencies) {
   }
 
   async function toggleBookmark(question) {
-    await runAction(async () => {
-      const existing = bookmarks.find(
-        (b) => String(b.question_id) === String(question.id),
-      );
+    const existing = bookmarks.find(
+      (b) => String(b.question_id) === String(question.id),
+    );
+    return await runAction(async () => {
       if (existing) await workspaceApi.bookmarks.remove(existing.id);
       else await workspaceApi.bookmarks.add(question.id);
       await loadBookmarks();
-    });
+    }, existing ? "Removed from your revision queue." : "Saved to your revision queue.");
   }
 
   async function markRead(n) {
-    await runAction(async () => {
+    return await runAction(async () => {
       await workspaceApi.notifications.markRead(n.id);
       await loadNotifications();
     });

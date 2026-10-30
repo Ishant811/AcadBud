@@ -11,7 +11,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import UPLOAD_DIR
-from app.models import Question, Topic, Unit
+from app.models import AuditEvent, Question, Topic, Unit, User
 from app.services.images import delete_image_if_unused, image_exists
 from app.schemas.question import validate_structured_fields
 
@@ -97,13 +97,31 @@ def create_question(
     values["created_by_user_id"] = created_by_user_id
     question = Question(**values)
     db.add(question)
+    db.flush()  # assign the new question ID before linking its audit event
+    actor = db.get(User, created_by_user_id) if created_by_user_id is not None else None
+    db.add(AuditEvent(
+        actor_user_id=created_by_user_id,
+        college_id=actor.college_id if actor else None,
+        action="question.created",
+        resource_type="question",
+        resource_id=str(question.id) if question.id is not None else None,
+        event_data={
+            "topic_id": question.topic_id,
+            "category": question.category,
+            "exam_year": question.exam_year,
+            "exam_type": question.exam_type,
+            "paper_code": question.paper_code,
+            "question_no": question.question_no,
+        },
+    ))
     db.commit()
     db.refresh(question)
     return question
 
 
 def update_question(
-    db: Session, question: Question, changes: dict, upload_dir: Path | None = None
+    db: Session, question: Question, changes: dict, upload_dir: Path | None = None,
+    updated_by_user_id: int | None = None,
 ) -> Question:
     """Apply a partial update. Fields that can never be empty ignore a null."""
     can_be_cleared = ("image", "college", "options", "answer_text", "solution_text", "matrix_data", "content_blocks")
@@ -119,6 +137,7 @@ def update_question(
         "question_text": question.question_text,
         "marks": question.marks,
         "category": question.category,
+        "is_public": question.is_public,
         "college": question.college,
         "image": question.image,
         "question_type": question.question_type or "descriptive",
@@ -130,8 +149,26 @@ def update_question(
     }
     old_image = question.image
     values = _validated(db, {**current, **changes}, upload_dir, exclude_id=question.id)
+    answer_invalidators = {"question_text", "topic_id", "question_type", "options", "answer_text"}
+    solution_invalidators = {"question_text", "topic_id", "solution_text"}
+    frequency_invalidators = {"question_text", "topic_id", "category", "exam_year", "exam_type", "paper_code"}
     for key, value in values.items():
         setattr(question, key, value)
+    if answer_invalidators.intersection(changes):
+        question.answer_verified = False
+    if solution_invalidators.intersection(changes):
+        question.solution_verified = False
+    if frequency_invalidators.intersection(changes):
+        question.frequency_verified = False
+    actor = db.get(User, updated_by_user_id) if updated_by_user_id is not None else None
+    db.add(AuditEvent(
+        actor_user_id=updated_by_user_id,
+        college_id=actor.college_id if actor else None,
+        action="question.updated",
+        resource_type="question",
+        resource_id=str(question.id),
+        event_data={"fields": sorted(changes), "topic_id": question.topic_id, "category": question.category},
+    ))
     db.commit()
     db.refresh(question)
     if old_image != question.image:
@@ -139,8 +176,27 @@ def update_question(
     return question
 
 
-def delete_question(db: Session, question: Question, upload_dir: Path | None = None) -> None:
+def delete_question(
+    db: Session, question: Question, upload_dir: Path | None = None,
+    deleted_by_user_id: int | None = None,
+) -> None:
     image = question.image
+    actor = db.get(User, deleted_by_user_id) if deleted_by_user_id is not None else None
+    db.add(AuditEvent(
+        actor_user_id=deleted_by_user_id,
+        college_id=actor.college_id if actor else None,
+        action="question.deleted",
+        resource_type="question",
+        resource_id=str(question.id),
+        event_data={
+            "topic_id": question.topic_id,
+            "category": question.category,
+            "exam_year": question.exam_year,
+            "exam_type": question.exam_type,
+            "paper_code": question.paper_code,
+            "question_no": question.question_no,
+        },
+    ))
     db.delete(question)
     db.commit()
     delete_image_if_unused(db, image, upload_dir)
