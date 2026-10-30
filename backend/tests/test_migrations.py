@@ -40,6 +40,7 @@ class AlembicBaselineTests(unittest.TestCase):
                 self.assertTrue(inspector.has_table("auth_identities"))
                 user_columns = {column["name"]: column for column in inspector.get_columns("users")}
                 self.assertTrue(user_columns["password_hash"]["nullable"])
+                self.assertTrue(user_columns["full_name"]["nullable"])
                 with engine.connect() as connection:
                     check_migration_state(engine)
                     version = connection.exec_driver_sql(

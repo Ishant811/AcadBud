@@ -1,0 +1,682 @@
+/* Shared Study Nook motion system.
+   Motion is functional feedback: short, low-distance and never required to understand state. */
+:root {
+  --motion-fast: 140ms;
+  --motion-standard: 200ms;
+  --motion-enter: 520ms;
+  --motion-ease-out: cubic-bezier(.2, .8, .2, 1);
+  --motion-ease-soft: cubic-bezier(.22, 1, .36, 1);
+}
+
+@keyframes fresh-motion-page-enter {
+  from { opacity: 0; transform: translate3d(0, 18px, 0) scale(.994); filter: blur(2px); }
+  72% { filter: blur(0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
+}
+@keyframes fresh-motion-section-enter {
+  from { opacity: 0; transform: translate3d(0, 22px, 0) scale(.988); filter: blur(1.25px); }
+  72% { filter: blur(0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: blur(0); }
+}
+@keyframes fresh-motion-reveal {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.99); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes fresh-motion-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+@keyframes fresh-motion-drawer-in {
+  from { opacity: .7; transform: translate3d(-24px, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes fresh-motion-pop-in {
+  from { opacity: 0; transform: translate3d(0, 10px, 0) scale(.975); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes fresh-motion-item-enter {
+  from { opacity: 0; transform: translate3d(0, 16px, 0) scale(.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes fresh-motion-selection {
+  0% { box-shadow: 0 0 0 0 rgba(83, 105, 74, 0); }
+  45% { box-shadow: 0 0 0 4px rgba(83, 105, 74, .14); }
+  100% { box-shadow: 0 0 0 0 rgba(83, 105, 74, 0); }
+}
+@keyframes fresh-motion-nav-active {
+  0% { transform: translateX(-4px); }
+  65% { transform: translateX(1px); }
+  100% { transform: translateX(0); }
+}
+@keyframes fresh-motion-success-pop {
+  0% { opacity: 0; transform: scale(.74) rotate(-5deg); }
+  62% { opacity: 1; transform: scale(1.08) rotate(2deg); }
+  82% { transform: scale(.97) rotate(-1deg); }
+  100% { opacity: 1; transform: scale(1) rotate(0); }
+}
+
+/* Routed workspaces: one short entrance on real navigation, not on data polling. */
+.fresh-content.fresh-motion-enter > .fresh-workspace,
+.fresh-content.fresh-motion-enter > .fresh-loading-page {
+  animation: fresh-motion-page-enter var(--motion-enter) var(--motion-ease-soft) both;
+}
+
+/* Form/step transitions happen when the actual step is mounted. */
+.fresh-auth-overview,
+.fresh-auth-start,
+.fresh-auth-form-view,
+.fresh-provider-auth,
+.fresh-onboarding-body {
+  animation: fresh-motion-reveal 380ms var(--motion-ease-soft) both;
+}
+.fresh-auth-start { animation-delay: 45ms; }
+.fresh-auth-value-list .fresh-auth-value { animation: fresh-motion-reveal 420ms var(--motion-ease-soft) both; }
+.fresh-auth-value-list .fresh-auth-value:nth-child(2) { animation-delay: 45ms; }
+.fresh-auth-value-list .fresh-auth-value:nth-child(3) { animation-delay: 90ms; }
+.fresh-auth-demo-list > div { animation: fresh-motion-reveal 400ms var(--motion-ease-soft) both; }
+.fresh-auth-demo-list > div:nth-child(2) { animation-delay: 45ms; }
+.fresh-auth-demo-list > div:nth-child(3) { animation-delay: 90ms; }
+.fresh-onboarding-complete-mark {
+  animation: fresh-motion-success-pop 520ms var(--motion-ease-soft) 100ms both;
+  transform-origin: center;
+}
+
+/* Newly revealed panels and useful transient feedback. */
+.fresh-search-results,
+.fresh-topic-picker-results,
+.fresh-answer-reveal,
+.fresh-question-editor,
+.fresh-ai-result,
+.fresh-candidate-form,
+.fresh-toast,
+.fresh-message,
+.fresh-admin-main > .fresh-surface {
+  animation: fresh-motion-pop-in 320ms var(--motion-ease-soft) both;
+}
+.fresh-drawer-layer { animation: fresh-motion-fade 180ms ease-out both; }
+.fresh-drawer-backdrop { animation: fresh-motion-fade 180ms ease-out both; }
+.fresh-mobile-drawer { animation: fresh-motion-drawer-in 360ms var(--motion-ease-soft) both; }
+.fresh-csv-disclosure[open] .fresh-csv-form {
+  animation: fresh-motion-reveal 360ms var(--motion-ease-soft) both;
+  transform-origin: top;
+}
+
+/* Theme changes cross-fade instead of snapping between the warm light/dark palettes. */
+.fresh-app-shell,
+.fresh-sidebar,
+.fresh-topbar,
+.fresh-content,
+.fresh-footer,
+.fresh-surface,
+.fresh-metric,
+.fresh-global-search,
+.fresh-search-results,
+.fresh-topic-picker-results,
+.fresh-mode-switch,
+.fresh-unit-group,
+.fresh-unit-head {
+  transition-property: background-color, border-color, color;
+  transition-duration: var(--motion-standard);
+  transition-timing-function: ease;
+}
+
+/* Interaction feedback stays small and quick; no springy or looping decoration. */
+.fresh-app-shell .fresh-action,
+.fresh-app-shell .fresh-round-icon,
+.fresh-app-shell .fresh-mobile-menu,
+.fresh-app-shell .fresh-mobile-search,
+.fresh-app-shell .fresh-top-avatar,
+.fresh-app-shell .fresh-mobile-bottom-nav button,
+.fresh-app-shell .fresh-subject-rail-list > button,
+.fresh-app-shell .fresh-unit-head,
+.fresh-app-shell .fresh-unit-topics > button,
+.fresh-app-shell .fresh-topic-picker-results > button,
+.fresh-app-shell .fresh-admin-rail button,
+.fresh-app-shell .fresh-ai-task-grid button,
+.fresh-app-shell .fresh-theme-grid button,
+.fresh-app-shell .fresh-college-pick,
+.fresh-app-shell .fresh-search-results section button,
+.fresh-auth-frame .fresh-action,
+.fresh-onboarding-frame .fresh-action {
+  transition-duration: var(--motion-fast);
+  transition-timing-function: var(--motion-ease-out);
+}
+.fresh-app-shell .fresh-action:active:not(:disabled),
+.fresh-app-shell .fresh-round-icon:active,
+.fresh-app-shell .fresh-mobile-menu:active,
+.fresh-app-shell .fresh-mobile-search:active,
+.fresh-app-shell .fresh-mobile-bottom-nav button:active,
+.fresh-auth-frame .fresh-action:active:not(:disabled),
+.fresh-onboarding-frame .fresh-action:active:not(:disabled) {
+  transform: translateY(1px) scale(.985);
+}
+.fresh-subject-rail-list > button,
+.fresh-ai-task-grid button,
+.fresh-theme-grid button,
+.fresh-college-pick {
+  transition-property: transform, background-color, border-color, color, box-shadow;
+  transition-duration: var(--motion-standard);
+  transition-timing-function: var(--motion-ease-out);
+}
+@media (hover: hover) and (pointer: fine) {
+  .fresh-subject-rail-list > button:hover,
+  .fresh-ai-task-grid button:hover:not(.active),
+  .fresh-theme-grid button:hover:not(.active),
+  .fresh-college-pick:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 5px 14px rgba(38, 44, 32, .055);
+  }
+}
+.fresh-action-solid > svg:last-child,
+.fresh-platform-workstream button > svg:last-child {
+  transition: transform var(--motion-fast) var(--motion-ease-out);
+}
+.fresh-action-solid:hover:not(:disabled) > svg:last-child,
+.fresh-platform-workstream button:hover > svg:last-child {
+  transform: translateX(2px);
+}
+.fresh-progress span,
+.fresh-ring {
+  transition-timing-function: var(--motion-ease-out);
+  transition-duration: 440ms;
+}
+.fresh-progress span { transition-property: width; }
+.fresh-ring { transition-property: background; }
+.fresh-nav-item .fresh-nav-icon,
+.fresh-mobile-bottom-nav button svg {
+  transition: transform var(--motion-fast) var(--motion-ease-out), color var(--motion-fast) ease;
+}
+.fresh-nav-item:hover .fresh-nav-icon,
+.fresh-mobile-bottom-nav button.is-active svg { transform: scale(1.045); }
+
+/*
+ * Page-level choreography. Each real workspace section arrives in sequence so
+ * the motion is visible across the whole product, not just the outer wrapper.
+ * The shell keeps .fresh-motion-enter present long enough for the stagger to finish.
+ */
+.fresh-content.fresh-motion-enter > .fresh-workspace > * {
+  animation: fresh-motion-section-enter 560ms var(--motion-ease-soft) both;
+}
+.fresh-content.fresh-motion-enter > .fresh-workspace > :nth-child(1) { animation-delay: 25ms; }
+.fresh-content.fresh-motion-enter > .fresh-workspace > :nth-child(2) { animation-delay: 95ms; }
+.fresh-content.fresh-motion-enter > .fresh-workspace > :nth-child(3) { animation-delay: 155ms; }
+.fresh-content.fresh-motion-enter > .fresh-workspace > :nth-child(4) { animation-delay: 215ms; }
+.fresh-content.fresh-motion-enter > .fresh-workspace > :nth-child(5) { animation-delay: 275ms; }
+.fresh-content.fresh-motion-enter > .fresh-workspace > :nth-child(n + 6) { animation-delay: 325ms; }
+.fresh-motion-enter .fresh-page-head .fresh-heading-copy { animation: fresh-motion-reveal 430ms var(--motion-ease-soft) 80ms both; }
+.fresh-motion-enter .fresh-page-head .fresh-page-actions { animation: fresh-motion-reveal 450ms var(--motion-ease-soft) 170ms both; }
+
+/* Data-led groups arrive with a shorter stagger inside their parent section. */
+.fresh-motion-enter .fresh-metric-grid > *,
+.fresh-motion-enter .fresh-platform-workstreams > *,
+.fresh-motion-enter .fresh-student-grid > .fresh-surface,
+.fresh-motion-enter .fresh-dashboard-split > .fresh-surface,
+.fresh-motion-enter .fresh-course-list > *,
+.fresh-motion-enter .fresh-revision-list > *,
+.fresh-motion-enter .fresh-topic-index > button,
+.fresh-motion-enter .fresh-unit-stack > .fresh-unit-group,
+.fresh-motion-enter .fresh-agenda-items > *,
+.fresh-motion-enter .fresh-question-stream > *,
+.fresh-motion-enter .fresh-admin-rail > button,
+.fresh-motion-enter .fresh-capability-list > *,
+.fresh-motion-enter .fresh-college-pick,
+.fresh-motion-enter .fresh-deadline-board .fresh-deadline-line,
+.fresh-motion-enter .fresh-deadline-list-board .fresh-deadline-line,
+.fresh-motion-enter .fresh-wire-feed > *,
+.fresh-motion-enter .fresh-notification-rail > *,
+.fresh-motion-enter .fresh-import-queue > *,
+.fresh-motion-enter .fresh-review-queue > *,
+.fresh-motion-enter .fresh-calendar-agenda > *,
+.fresh-motion-enter .fresh-schedule-board .fresh-agenda-day,
+.fresh-motion-enter .fresh-faculty-work .fresh-assignment-row,
+.fresh-motion-enter .fresh-recent-updates > div,
+.fresh-motion-enter .fresh-ai-steps > div,
+.fresh-motion-enter .fresh-ai-task-grid > button,
+.fresh-motion-enter .fresh-settings-content > .fresh-surface,
+.fresh-motion-enter .fresh-college-admin-main > section,
+.fresh-motion-enter .fresh-admin-main > .fresh-surface,
+.fresh-motion-enter .fresh-progress-hero,
+.fresh-motion-enter .fresh-course-overview,
+.fresh-motion-enter .fresh-question-topic-banner,
+.fresh-motion-enter .fresh-topic-workbench,
+.fresh-motion-enter .fresh-question-records > .fresh-question-record,
+.fresh-motion-enter .fresh-audit-event-list > * {
+  animation: fresh-motion-item-enter 440ms var(--motion-ease-soft) both;
+}
+.fresh-motion-enter .fresh-metric-grid > :nth-child(1),
+.fresh-motion-enter .fresh-platform-workstreams > :nth-child(1),
+.fresh-motion-enter .fresh-student-grid > .fresh-surface:nth-child(1),
+.fresh-motion-enter .fresh-dashboard-split > .fresh-surface:nth-child(1),
+.fresh-motion-enter .fresh-course-list > :nth-child(1),
+.fresh-motion-enter .fresh-revision-list > :nth-child(1),
+.fresh-motion-enter .fresh-topic-index > :nth-child(1),
+.fresh-motion-enter .fresh-unit-stack > :nth-child(1),
+.fresh-motion-enter .fresh-agenda-items > :nth-child(1),
+.fresh-motion-enter .fresh-question-stream > :nth-child(1),
+.fresh-motion-enter .fresh-admin-rail > button:nth-of-type(1),
+.fresh-motion-enter .fresh-capability-list > :nth-child(1),
+.fresh-motion-enter .fresh-college-pick:nth-of-type(1) { animation-delay: 55ms; }
+.fresh-motion-enter .fresh-metric-grid > :nth-child(2),
+.fresh-motion-enter .fresh-platform-workstreams > :nth-child(2),
+.fresh-motion-enter .fresh-course-list > :nth-child(2),
+.fresh-motion-enter .fresh-revision-list > :nth-child(2),
+.fresh-motion-enter .fresh-topic-index > :nth-child(2),
+.fresh-motion-enter .fresh-unit-stack > :nth-child(2),
+.fresh-motion-enter .fresh-agenda-items > :nth-child(2),
+.fresh-motion-enter .fresh-question-stream > :nth-child(2),
+.fresh-motion-enter .fresh-admin-rail > button:nth-of-type(2),
+.fresh-motion-enter .fresh-capability-list > :nth-child(2),
+.fresh-motion-enter .fresh-college-pick:nth-of-type(2) { animation-delay: 115ms; }
+.fresh-motion-enter .fresh-metric-grid > :nth-child(3),
+.fresh-motion-enter .fresh-platform-workstreams > :nth-child(3),
+.fresh-motion-enter .fresh-course-list > :nth-child(3),
+.fresh-motion-enter .fresh-revision-list > :nth-child(3),
+.fresh-motion-enter .fresh-topic-index > :nth-child(3),
+.fresh-motion-enter .fresh-unit-stack > :nth-child(3),
+.fresh-motion-enter .fresh-agenda-items > :nth-child(3),
+.fresh-motion-enter .fresh-question-stream > :nth-child(3),
+.fresh-motion-enter .fresh-admin-rail > button:nth-of-type(3),
+.fresh-motion-enter .fresh-capability-list > :nth-child(3),
+.fresh-motion-enter .fresh-college-pick:nth-of-type(3) { animation-delay: 175ms; }
+.fresh-motion-enter .fresh-deadline-board .fresh-deadline-line:nth-of-type(1),
+.fresh-motion-enter .fresh-deadline-list-board .fresh-deadline-line:nth-of-type(1),
+.fresh-motion-enter .fresh-wire-feed > :nth-child(1),
+.fresh-motion-enter .fresh-notification-rail > :nth-child(1),
+.fresh-motion-enter .fresh-import-queue > :nth-child(1),
+.fresh-motion-enter .fresh-review-queue > :nth-child(1),
+.fresh-motion-enter .fresh-calendar-agenda > :nth-child(1),
+.fresh-motion-enter .fresh-faculty-work .fresh-assignment-row:nth-of-type(1),
+.fresh-motion-enter .fresh-settings-content > .fresh-surface:nth-child(1),
+.fresh-motion-enter .fresh-college-admin-main > section:nth-child(1),
+.fresh-motion-enter .fresh-admin-main > .fresh-surface:nth-child(1),
+.fresh-motion-enter .fresh-question-records > .fresh-question-record:nth-child(1),
+.fresh-motion-enter .fresh-audit-event-list > :nth-child(1) { animation-delay: 55ms; }
+.fresh-motion-enter .fresh-deadline-board .fresh-deadline-line:nth-of-type(2),
+.fresh-motion-enter .fresh-deadline-list-board .fresh-deadline-line:nth-of-type(2),
+.fresh-motion-enter .fresh-wire-feed > :nth-child(2),
+.fresh-motion-enter .fresh-notification-rail > :nth-child(2),
+.fresh-motion-enter .fresh-import-queue > :nth-child(2),
+.fresh-motion-enter .fresh-review-queue > :nth-child(2),
+.fresh-motion-enter .fresh-calendar-agenda > :nth-child(2),
+.fresh-motion-enter .fresh-faculty-work .fresh-assignment-row:nth-of-type(2),
+.fresh-motion-enter .fresh-settings-content > .fresh-surface:nth-child(2),
+.fresh-motion-enter .fresh-college-admin-main > section:nth-child(2),
+.fresh-motion-enter .fresh-admin-main > .fresh-surface:nth-child(2),
+.fresh-motion-enter .fresh-question-records > .fresh-question-record:nth-child(2),
+.fresh-motion-enter .fresh-audit-event-list > :nth-child(2) { animation-delay: 115ms; }
+.fresh-motion-enter .fresh-deadline-board .fresh-deadline-line:nth-of-type(n + 3),
+.fresh-motion-enter .fresh-deadline-list-board .fresh-deadline-line:nth-of-type(n + 3),
+.fresh-motion-enter .fresh-wire-feed > :nth-child(n + 3),
+.fresh-motion-enter .fresh-notification-rail > :nth-child(n + 3),
+.fresh-motion-enter .fresh-import-queue > :nth-child(n + 3),
+.fresh-motion-enter .fresh-review-queue > :nth-child(n + 3),
+.fresh-motion-enter .fresh-calendar-agenda > :nth-child(n + 3),
+.fresh-motion-enter .fresh-settings-content > .fresh-surface:nth-child(n + 3),
+.fresh-motion-enter .fresh-college-admin-main > section:nth-child(n + 3),
+.fresh-motion-enter .fresh-admin-main > .fresh-surface:nth-child(n + 3),
+.fresh-motion-enter .fresh-question-records > .fresh-question-record:nth-child(n + 3),
+.fresh-motion-enter .fresh-audit-event-list > :nth-child(n + 3) { animation-delay: 175ms; }
+.fresh-motion-enter .fresh-metric-grid > :nth-child(n + 4),
+.fresh-motion-enter .fresh-platform-workstreams > :nth-child(n + 4),
+.fresh-motion-enter .fresh-course-list > :nth-child(n + 4),
+.fresh-motion-enter .fresh-revision-list > :nth-child(n + 4),
+.fresh-motion-enter .fresh-topic-index > :nth-child(n + 4),
+.fresh-motion-enter .fresh-unit-stack > :nth-child(n + 4),
+.fresh-motion-enter .fresh-agenda-items > :nth-child(n + 4),
+.fresh-motion-enter .fresh-question-stream > :nth-child(n + 4),
+.fresh-motion-enter .fresh-admin-rail > button:nth-of-type(n + 4),
+.fresh-motion-enter .fresh-capability-list > :nth-child(n + 4),
+.fresh-motion-enter .fresh-college-pick:nth-of-type(n + 4) { animation-delay: 235ms; }
+
+/* Selected controls and expanded rows now respond with visible but brief feedback. */
+.fresh-nav-item.is-active { animation: fresh-motion-nav-active 300ms var(--motion-ease-soft) both; }
+.fresh-mobile-bottom-nav button.is-active { animation: fresh-motion-selection 400ms ease-out both; }
+.fresh-admin-rail button.active,
+.fresh-topic-index > button.active,
+.fresh-unit-group.selected > .fresh-unit-head,
+.fresh-filter-rail button.active,
+.fresh-mode-switch button.active,
+.fresh-theme-grid button.active,
+.fresh-college-pick.active {
+  animation: fresh-motion-selection 420ms ease-out both;
+}
+.fresh-unit-head > svg,
+.fresh-candidate-head > svg,
+.fresh-section-title > button svg,
+.fresh-round-icon svg {
+  transition: transform 260ms var(--motion-ease-soft), color 180ms ease;
+}
+.fresh-unit-group.selected .fresh-unit-head > svg,
+.fresh-candidate-head[aria-expanded="true"] > svg { transform: rotate(180deg); }
+.fresh-surface,
+.fresh-metric,
+.fresh-platform-workstream,
+.fresh-question-entry,
+.fresh-question-record,
+.fresh-revision-entry,
+.fresh-deadline-line,
+.fresh-study-task,
+.fresh-import-job,
+.fresh-unit-group,
+.fresh-agenda-day {
+  transition: border-color 240ms ease, box-shadow 260ms var(--motion-ease-out), background-color 220ms ease, transform 260ms var(--motion-ease-out);
+}
+.fresh-action,
+.fresh-round-icon,
+.fresh-nav-item,
+.fresh-mobile-bottom-nav button,
+.fresh-topic-index > button,
+.fresh-unit-topics > button,
+.fresh-course-row,
+.fresh-topic-signal,
+.fresh-question-record-actions button,
+.fresh-revision-actions button,
+.fresh-study-task button {
+  transition: transform 190ms var(--motion-ease-out), background-color 200ms ease, border-color 200ms ease, color 200ms ease, box-shadow 220ms ease;
+}
+@media (hover: hover) and (pointer: fine) {
+  .fresh-metric:hover,
+  .fresh-platform-workstream:hover,
+  .fresh-question-entry:hover,
+  .fresh-revision-entry:hover,
+  .fresh-deadline-line:hover,
+  .fresh-import-job:hover,
+  .fresh-agenda-day:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 14px 28px rgba(38, 44, 32, .09);
+    border-color: color-mix(in srgb, var(--f-sage-strong) 30%, var(--f-line));
+  }
+  .fresh-course-row:hover,
+  .fresh-topic-signal:hover,
+  .fresh-topic-index > button:hover,
+  .fresh-unit-topics > button:hover {
+    transform: translateX(3px);
+  }
+  .fresh-action:hover:not(:disabled),
+  .fresh-round-icon:hover,
+  .fresh-mobile-bottom-nav button:hover {
+    transform: translateY(-2px);
+  }
+}
+.fresh-action:active:not(:disabled),
+.fresh-round-icon:active,
+.fresh-topic-index > button:active,
+.fresh-unit-topics > button:active,
+.fresh-course-row:active,
+.fresh-topic-signal:active,
+.fresh-question-record-actions button:active,
+.fresh-revision-actions button:active {
+  transform: translateY(1px) scale(.985);
+}
+.fresh-form-surface,
+.fresh-question-editor,
+.fresh-csv-disclosure[open] .fresh-csv-form,
+.fresh-candidate-form,
+.fresh-ai-result,
+.fresh-topic-picker-results {
+  transform-origin: top center;
+  animation: fresh-motion-pop-in 360ms var(--motion-ease-soft) both;
+}
+.fresh-toast-stack > *,
+.fresh-message,
+.fresh-stale-stack {
+  animation: fresh-motion-pop-in 340ms var(--motion-ease-soft) both;
+}
+.fresh-progress span,
+.fresh-ring {
+  transition-duration: 650ms;
+}
+.fresh-progress span { position: relative; overflow: hidden; }
+.fresh-progress span::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-110%);
+  background: linear-gradient(90deg, transparent, rgba(255,255,255,.45), transparent);
+  animation: fresh-motion-progress-sheen 900ms ease-out 120ms both;
+  pointer-events: none;
+}
+@keyframes fresh-motion-progress-sheen {
+  to { transform: translateX(110%); }
+}
+
+/* -------------------------------------------------------------------------
+   In-page learning interactions.
+   These selectors do NOT depend on the short-lived route-enter class: content
+   fetched after navigation and user-driven syllabus/question changes animate too.
+   ------------------------------------------------------------------------- */
+@keyframes fresh-syllabus-unit-appear {
+  from { opacity: 0; transform: translate3d(0, 14px, 0) scale(.988); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes fresh-syllabus-topics-open {
+  from { opacity: 0; transform: translate3d(0, -8px, 0) scaleY(.965); }
+  70% { opacity: 1; }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scaleY(1); }
+}
+@keyframes fresh-syllabus-filter-update {
+  from { opacity: .68; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes fresh-syllabus-topic-change {
+  from { opacity: 0; transform: translate3d(0, 15px, 0) scale(.985); }
+  75% { opacity: 1; }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes fresh-syllabus-subject-stage-enter {
+  from { opacity: .62; transform: translate3d(0, 8px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes fresh-question-topic-change {
+  from { opacity: .35; transform: translate3d(0, 14px, 0) scale(.985); filter: saturate(.78); }
+  70% { opacity: 1; }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); filter: saturate(1); }
+}
+@keyframes fresh-question-results-update {
+  from { opacity: .58; transform: translate3d(0, 9px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+@keyframes fresh-question-card-enter {
+  from { opacity: 0; transform: translate3d(0, 16px, 0) scale(.985); }
+  72% { opacity: 1; }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes fresh-question-answer-open {
+  from { opacity: 0; transform: translate3d(0, 12px, 0) scaleY(.96); clip-path: inset(0 0 12% 0 round 11px); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scaleY(1); clip-path: inset(0 0 0 0 round 11px); }
+}
+
+/* Subject switching has one motion owner: the stage, not every child card. */
+.fresh-syllabus-subject-stage {
+  display: grid;
+  min-width: 0;
+  gap: 15px;
+}
+.fresh-syllabus-subject-stage.is-subject-transitioning {
+  animation: fresh-syllabus-subject-stage-enter 360ms var(--motion-ease-soft) both;
+}
+.fresh-subject-rail-list > button.active {
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+/* Syllabus: every newly fetched unit is animated, even after route-entry motion ends. */
+.fresh-unit-stack > .fresh-syllabus-unit-enter {
+  transform-origin: top center;
+  animation: fresh-syllabus-unit-appear 440ms var(--motion-ease-soft) both;
+}
+.fresh-unit-stack > .fresh-syllabus-unit-enter:nth-child(1) { animation-delay: 30ms; }
+.fresh-unit-stack > .fresh-syllabus-unit-enter:nth-child(2) { animation-delay: 75ms; }
+.fresh-unit-stack > .fresh-syllabus-unit-enter:nth-child(3) { animation-delay: 120ms; }
+.fresh-unit-stack > .fresh-syllabus-unit-enter:nth-child(n + 4) { animation-delay: 165ms; }
+.fresh-unit-group.selected .fresh-unit-topics.fresh-syllabus-topics-expand {
+  transform-origin: top center;
+  animation: fresh-syllabus-topics-open 480ms var(--motion-ease-soft) both;
+}
+.fresh-unit-stack.is-updating { animation: fresh-syllabus-filter-update 420ms var(--motion-ease-soft) both; }
+.fresh-topic-workbench-interaction.is-topic-changing { animation: fresh-syllabus-topic-change 420ms var(--motion-ease-soft) both; }
+.fresh-unit-topics > button.active,
+.fresh-topic-index-choice.active { animation: fresh-motion-selection 460ms ease-out both; }
+.fresh-topic-status-feedback { animation: fresh-motion-pop-in 320ms var(--motion-ease-soft) both; }
+
+/*
+ * A subject change supersedes the route-entry choreography. Once the user has
+ * changed subjects, later subject switches animate the syllabus stage as one
+ * unit. Unit rows and the overview must not restart a delayed child animation
+ * when the stage animation class is removed.
+ */
+.fresh-content.fresh-motion-enter > .fresh-workspace[data-workspace="syllabus-studio"][data-subject-interacted="true"] {
+  animation: none !important;
+}
+.fresh-workspace[data-workspace="syllabus-studio"][data-subject-interacted="true"] .fresh-course-overview,
+.fresh-workspace[data-workspace="syllabus-studio"][data-subject-interacted="true"] .fresh-syllabus-unit-enter {
+  animation: none !important;
+  animation-delay: 0ms !important;
+}
+.fresh-motion-enter .fresh-workspace[data-workspace="syllabus-studio"][data-subject-interacted="true"] .fresh-topic-workbench:not(.is-topic-changing) {
+  animation: none !important;
+}
+.fresh-syllabus-subject-stage.is-subject-transitioning .fresh-course-overview,
+.fresh-syllabus-subject-stage.is-subject-transitioning .fresh-syllabus-unit-enter,
+.fresh-syllabus-subject-stage.is-subject-transitioning .fresh-unit-stack.is-updating,
+.fresh-syllabus-subject-stage.is-subject-transitioning .fresh-unit-topics,
+.fresh-syllabus-subject-stage.is-subject-transitioning .fresh-topic-workbench,
+.fresh-syllabus-subject-stage.is-subject-transitioning .fresh-topic-status-feedback {
+  animation: none !important;
+  animation-delay: 0ms !important;
+}
+
+/* Question Lab: topic changes, filtered results and answer reveal have their own feedback. */
+.fresh-question-topic-banner-interaction {
+  animation: fresh-question-topic-change 520ms var(--motion-ease-soft) both;
+}
+.fresh-question-stream-interaction.is-updating {
+  animation: fresh-question-results-update 440ms var(--motion-ease-soft) both;
+}
+.fresh-question-stream > .fresh-question-entry-interaction {
+  animation: fresh-question-card-enter 460ms var(--motion-ease-soft) both;
+}
+.fresh-question-stream > .fresh-question-entry-interaction:nth-child(1) { animation-delay: 25ms; }
+.fresh-question-stream > .fresh-question-entry-interaction:nth-child(2) { animation-delay: 70ms; }
+.fresh-question-stream > .fresh-question-entry-interaction:nth-child(3) { animation-delay: 115ms; }
+.fresh-question-stream > .fresh-question-entry-interaction:nth-child(n + 4) { animation-delay: 155ms; }
+.fresh-answer-reveal {
+  transform-origin: top center;
+  animation: fresh-question-answer-open 480ms var(--motion-ease-soft) both;
+}
+.fresh-question-entry-actions button[aria-expanded="true"] svg:last-child {
+  transform: rotate(180deg);
+}
+.fresh-question-entry-actions button[aria-expanded] svg:last-child {
+  transition: transform 260ms var(--motion-ease-soft);
+}
+
+/* Keep the interaction layer accessible for all users who request less motion. */
+@media (prefers-reduced-motion: reduce) {
+  .fresh-content.fresh-motion-enter > .fresh-workspace,
+  .fresh-content.fresh-motion-enter > .fresh-workspace > *,
+  .fresh-motion-enter .fresh-page-head .fresh-heading-copy,
+  .fresh-motion-enter .fresh-page-head .fresh-page-actions,
+  .fresh-content.fresh-motion-enter > .fresh-loading-page,
+  .fresh-motion-enter .fresh-metric-grid > *,
+  .fresh-motion-enter .fresh-platform-workstreams > *,
+  .fresh-motion-enter .fresh-student-grid > .fresh-surface,
+  .fresh-motion-enter .fresh-dashboard-split > .fresh-surface,
+  .fresh-motion-enter .fresh-course-list > *,
+  .fresh-motion-enter .fresh-revision-list > *,
+  .fresh-motion-enter .fresh-topic-index > button,
+  .fresh-motion-enter .fresh-unit-stack > .fresh-unit-group,
+  .fresh-motion-enter .fresh-agenda-items > *,
+  .fresh-motion-enter .fresh-question-stream > *,
+  .fresh-motion-enter .fresh-admin-rail > button,
+  .fresh-motion-enter .fresh-capability-list > *,
+  .fresh-motion-enter .fresh-college-pick,
+  .fresh-motion-enter .fresh-deadline-board .fresh-deadline-line,
+  .fresh-motion-enter .fresh-deadline-list-board .fresh-deadline-line,
+  .fresh-motion-enter .fresh-wire-feed > *,
+  .fresh-motion-enter .fresh-notification-rail > *,
+  .fresh-motion-enter .fresh-import-queue > *,
+  .fresh-motion-enter .fresh-review-queue > *,
+  .fresh-motion-enter .fresh-calendar-agenda > *,
+  .fresh-motion-enter .fresh-schedule-board .fresh-agenda-day,
+  .fresh-motion-enter .fresh-faculty-work .fresh-assignment-row,
+  .fresh-motion-enter .fresh-recent-updates > div,
+  .fresh-motion-enter .fresh-ai-steps > div,
+  .fresh-motion-enter .fresh-ai-task-grid > button,
+  .fresh-motion-enter .fresh-settings-content > .fresh-surface,
+  .fresh-motion-enter .fresh-college-admin-main > section,
+  .fresh-motion-enter .fresh-admin-main > .fresh-surface,
+  .fresh-motion-enter .fresh-progress-hero,
+  .fresh-motion-enter .fresh-course-overview,
+  .fresh-motion-enter .fresh-question-topic-banner,
+  .fresh-motion-enter .fresh-topic-workbench,
+  .fresh-motion-enter .fresh-question-records > .fresh-question-record,
+  .fresh-motion-enter .fresh-audit-event-list > *,
+  .fresh-nav-item.is-active,
+  .fresh-mobile-bottom-nav button.is-active,
+  .fresh-admin-rail button.active,
+  .fresh-topic-index > button.active,
+  .fresh-unit-group.selected > .fresh-unit-head,
+  .fresh-filter-rail button.active,
+  .fresh-mode-switch button.active,
+  .fresh-theme-grid button.active,
+  .fresh-college-pick.active,
+  .fresh-form-surface,
+  .fresh-progress span::after,
+  .fresh-auth-overview,
+  .fresh-auth-start,
+  .fresh-auth-value-list .fresh-auth-value,
+  .fresh-auth-demo-list > div,
+  .fresh-auth-form-view,
+  .fresh-provider-auth,
+  .fresh-onboarding-body,
+  .fresh-onboarding-complete-mark,
+  .fresh-search-results,
+  .fresh-topic-picker-results,
+  .fresh-answer-reveal,
+  .fresh-question-editor,
+  .fresh-ai-result,
+  .fresh-candidate-form,
+  .fresh-toast,
+  .fresh-message,
+  .fresh-admin-main > .fresh-surface,
+  .fresh-drawer-layer,
+  .fresh-drawer-backdrop,
+  .fresh-mobile-drawer,
+  .fresh-csv-disclosure[open] .fresh-csv-form {
+    animation: none !important;
+  }
+  .fresh-app-shell *,
+  .fresh-app-shell *::before,
+  .fresh-app-shell *::after,
+  .fresh-auth-frame *,
+  .fresh-auth-frame *::before,
+  .fresh-auth-frame *::after,
+  .fresh-onboarding-frame *,
+  .fresh-onboarding-frame *::before,
+  .fresh-onboarding-frame *::after {
+    scroll-behavior: auto !important;
+    transition-duration: .01ms !important;
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+}
+
+
+@media (prefers-reduced-motion: reduce) {
+  .fresh-syllabus-subject-stage.is-subject-transitioning,
+  .fresh-syllabus-unit-enter,
+  .fresh-syllabus-topics-expand,
+  .fresh-unit-stack.is-updating,
+  .fresh-topic-workbench-interaction.is-topic-changing,
+  .fresh-unit-topics > button.active,
+  .fresh-topic-index-choice.active,
+  .fresh-topic-status-feedback,
+  .fresh-question-topic-banner-interaction,
+  .fresh-question-stream-interaction.is-updating,
+  .fresh-question-entry-interaction,
+  .fresh-answer-reveal {
+    animation: none !important;
+    clip-path: none !important;
+    filter: none !important;
+  }
+}

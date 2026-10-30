@@ -7,6 +7,7 @@ class SyllabusVersionCreate(BaseModel):
     title: str = Field(min_length=2, max_length=180)
     academic_year: str = Field(pattern=r"^\d{4}-\d{4}$", min_length=9, max_length=9)
     source: str | None = Field(default=None, max_length=255)
+    is_public: bool = False
 
 
 class SyllabusVersionOut(BaseModel):
@@ -17,6 +18,11 @@ class SyllabusVersionOut(BaseModel):
     academic_year: str
     source: str | None
     status: str
+    is_public: bool = False
+
+
+class SyllabusVisibilityUpdate(BaseModel):
+    is_public: bool
 
 
 class VersionSubjectCreate(BaseModel):

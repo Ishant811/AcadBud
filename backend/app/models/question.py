@@ -1,4 +1,4 @@
-from sqlalchemy import ForeignKey, JSON, String, Text
+from sqlalchemy import Boolean, ForeignKey, JSON, String, Text, false
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 from app.core.config import get_image_url
@@ -23,6 +23,12 @@ class Question(Base):
     solution_text: Mapped[str | None] = mapped_column(Text, nullable=True)
     matrix_data: Mapped[list | None] = mapped_column(JSON, nullable=True)
     content_blocks: Mapped[list | None] = mapped_column(JSON, nullable=True)
+    # Explicit publication flag; public access also requires a public published syllabus containing the topic.
+    is_public: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    answer_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    solution_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
+    # Explicit positive-evidence attestation for frequency aggregation; never inferred from presence alone.
+    frequency_verified: Mapped[bool] = mapped_column(Boolean, default=False, server_default=false(), nullable=False)
     # "pyq" = official university paper (counts for frequency), "practice" = college paper
     category: Mapped[str] = mapped_column(String(10), default="pyq")
     # Only used for practice questions: which college the paper came from

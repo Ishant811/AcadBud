@@ -95,10 +95,14 @@ function addStaticClassReferences(source) {
     usedClasses.add(token[0]);
   }
 
-  const templatePattern = /`([^`]*)`/g;
-  for (const match of source.matchAll(templatePattern)) {
+  // Inspect className template literals directly. Scanning every backtick in
+  // concatenated source is unsafe: regex literals and test fixtures can contain
+  // backticks as escaped characters and shift the template boundaries, causing
+  // generated class families to be missed (or unrelated prefixes to be added).
+  const classNameTemplatePattern = /className\s*=\s*\{\s*`([^`]*)`\s*\}/g;
+  for (const match of source.matchAll(classNameTemplatePattern)) {
     const template = match[1];
-    for (const chunk of template.split(/\$\{[\s\S]*?\}/g)) {
+    for (const chunk of template.split(/\$\{[^}]*\}/g)) {
       for (const prefix of chunk.matchAll(
         /(?:^|\s)([_a-zA-Z][\w-]*-)(?=$|\s)/g,
       )) {

@@ -22,3 +22,12 @@ export function formatDateTime(value) {
         minute: "2-digit",
       });
 }
+
+/** Return a local calendar date as a stable YYYY-MM-DD key for date inputs/API fields. */
+export function localDateKey(date = new Date()) {
+  if (!(date instanceof Date) || Number.isNaN(date.getTime())) return "";
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}

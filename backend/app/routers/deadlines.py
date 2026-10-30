@@ -12,6 +12,7 @@ from app.services.deadline_approvals import (
     list_pending_for_reviewer, list_published_for_user,
 )
 from app.schemas.deadline import DeadlineCreate, DeadlineDone, DeadlineOut, DeadlineUpdate
+from app.services.catalogue_access import subject_is_accessible_for_user
 from app.services.deadlines import (
     can_modify,
     get_visible_deadline,
@@ -29,9 +30,11 @@ def _get_visible_or_404(db: Session, deadline_id: int, user: User) -> Deadline:
     return deadline
 
 
-def _check_subject(db: Session, subject_id: int | None) -> None:
-    if subject_id is not None and db.get(Subject, subject_id) is None:
-        raise HTTPException(status_code=404, detail="Subject not found")
+def _check_subject(db: Session, subject_id: int | None, user: User) -> None:
+    if subject_id is None:
+        return
+    if db.get(Subject, subject_id) is None or not subject_is_accessible_for_user(db, user, subject_id):
+        raise HTTPException(status_code=404, detail="Subject not found in your authorized academic context")
 
 
 @router.get("", response_model=list[DeadlineOut])
@@ -56,7 +59,7 @@ def create_deadline(
 ):
     if body.shared and not is_platform_admin(db, user.id):
         raise HTTPException(status_code=403, detail="Only platform admins can create legacy shared deadlines")
-    _check_subject(db, body.subject_id)
+    _check_subject(db, body.subject_id, user)
     deadline = Deadline(
         type=body.type,
         title=body.title,
@@ -180,7 +183,7 @@ def update_deadline(
     changes = body.model_dump(exclude_unset=True)
     # type, title and due_date cannot be empty; subject_id and notes can be cleared
     changes = {k: v for k, v in changes.items() if v is not None or k in ("subject_id", "notes")}
-    _check_subject(db, changes.get("subject_id"))
+    _check_subject(db, changes.get("subject_id"), user)
     for key, value in changes.items():
         setattr(deadline, key, value)
     db.commit()

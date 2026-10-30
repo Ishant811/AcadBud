@@ -12,26 +12,45 @@ def _percent(done: int, total: int) -> int:
     return round(done / total * 100) if total else 0
 
 
-def build_dashboard(db: Session, user_id: int, today: date | None = None) -> dict:
-    # How many topics each subject has (subjects with no syllabus yet show 0)
-    totals = db.execute(
+def build_dashboard(
+    db: Session, user_id: int, today: date | None = None,
+    topic_ids: set[int] | None = None,
+) -> dict:
+    # `None` preserves legacy service behavior for internal callers/tests. The
+    # HTTP route always passes the user's selected published-syllabus scope.
+    if topic_ids is not None and not topic_ids:
+        return {
+            "overall_percent": None,
+            "progress_available": False,
+            "subjects": [],
+            "next_deadlines": list_deadlines(
+                db, user_id, upcoming_only=True, hide_done=True, limit=5, today=today,
+            ),
+        }
+
+    totals_query = (
         select(Subject.id, Subject.code, Subject.name, Subject.type, func.count(Topic.id))
         .select_from(Subject)
-        .outerjoin(Unit, Unit.subject_id == Subject.id)
-        .outerjoin(Topic, Topic.unit_id == Unit.id)
-        .group_by(Subject.id)
-        .order_by(Subject.id)
+        .join(Unit, Unit.subject_id == Subject.id)
+        .join(Topic, Topic.unit_id == Unit.id)
+    )
+    if topic_ids is not None:
+        totals_query = totals_query.where(Topic.id.in_(topic_ids))
+    totals = db.execute(
+        totals_query.group_by(Subject.id).order_by(Subject.id)
     ).all()
 
     # How many of those this user has ticked off, per subject
-    done_rows = db.execute(
+    done_query = (
         select(Unit.subject_id, func.count(Progress.id))
         .select_from(Progress)
         .join(Topic, Progress.topic_id == Topic.id)
         .join(Unit, Topic.unit_id == Unit.id)
         .where(Progress.user_id == user_id, Progress.done.is_(True))
-        .group_by(Unit.subject_id)
-    ).all()
+    )
+    if topic_ids is not None:
+        done_query = done_query.where(Topic.id.in_(topic_ids))
+    done_rows = db.execute(done_query.group_by(Unit.subject_id)).all()
     done_by_subject = {subject_id: count for subject_id, count in done_rows}
 
     subjects = []
@@ -54,6 +73,7 @@ def build_dashboard(db: Session, user_id: int, today: date | None = None) -> dic
 
     return {
         "overall_percent": _percent(all_done, all_total),
+        "progress_available": True if topic_ids is not None else bool(all_total),
         "subjects": subjects,
         "next_deadlines": list_deadlines(
             db,

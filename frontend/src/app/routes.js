@@ -10,6 +10,8 @@ export const PAGE_PATHS = Object.freeze({
   "question-bank": "/question-bank",
   admin: "/admin",
   bookmarks: "/bookmarks",
+  "quiz-lab": "/quiz-lab",
+  classroom: "/classroom",
   settings: "/settings",
 });
 
@@ -25,6 +27,7 @@ export function pageFromPath(pathname) {
   if (/^\/subjects(?:\/[^/]+)?$/.test(path)) return "subjects";
   if (/^\/papers(?:\/[^/]+(?:\/[^/]+)?)?$/.test(path)) return "papers";
   if (/^\/planner(?:\/[^/]+)?$/.test(path)) return "planner";
+  if (/^\/quiz-lab(?:\/[^/]+)?$/.test(path)) return "quiz-lab";
   return FIXED_PATH_PAGES.get(path) || null;
 }
 
@@ -70,7 +73,40 @@ export function locationForPage(
   currentPath = "",
 ) {
   const isStudyPage = ["subjects", "papers", "planner"].includes(page);
-  if (!isStudyPage) return { pathname: pathForPage(page), search: "" };
+  if (!isStudyPage) {
+    if (page === "quiz-lab") {
+      const allowedKeys = new Set(["subject_id", "topic_id", "source", "category", "search", "exam_year"]);
+      const params = new URLSearchParams();
+      const currentParams = new URLSearchParams(currentSearch);
+      for (const key of allowedKeys) {
+        const value = queryPatch && Object.hasOwn(queryPatch, key)
+          ? queryPatch[key]
+          : (currentPath.replace(/\/$/, "") === "/quiz-lab" ? currentParams.get(key) : null);
+        if (value != null && value !== "") params.set(key, String(value));
+      }
+      const search = params.toString();
+      return { pathname: pathForPage(page), search: search ? `?${search}` : "" };
+    }
+    // Platform-admin workstreams use a small, explicit deep-link contract.
+    // Keep this state when opening the control room, but never carry arbitrary
+    // query parameters from a different workspace into a privileged route.
+    if (page === "admin") {
+      const allowedSections = new Set([
+        "requests", "institutions", "curriculum", "invitations", "users", "contributors", "audit",
+      ]);
+      const currentParams = new URLSearchParams(currentSearch);
+      const requestedSection = queryPatch && Object.hasOwn(queryPatch, "section")
+        ? queryPatch.section
+        : (currentPath.replace(/\/$/, "") === "/admin" ? currentParams.get("section") : null);
+      const params = new URLSearchParams();
+      if (allowedSections.has(String(requestedSection || ""))) {
+        params.set("section", String(requestedSection));
+      }
+      const search = params.toString();
+      return { pathname: pathForPage(page), search: search ? `?${search}` : "" };
+    }
+    return { pathname: pathForPage(page), search: "" };
+  }
 
   const selection = studySelectionFromLocation(currentPath, currentSearch);
   for (const [key, value] of Object.entries(queryPatch || {})) {
@@ -90,8 +126,12 @@ export function locationForPage(
   else params.set("category", selection.category);
 
   let pathname = pathForPage(page);
-  if (page === "subjects" && selection.subjectId)
+  if (page === "subjects" && selection.subjectId) {
     pathname = `${pathname}/${encodeURIComponent(selection.subjectId)}`;
+    // Preserve the selected topic as a query parameter so the syllabus can
+    // restore the user's place when returning from Question Lab.
+    if (selection.topicId) params.set("topic_id", selection.topicId);
+  }
   if (page === "papers" && selection.subjectId) {
     pathname = `${pathname}/${encodeURIComponent(selection.subjectId)}`;
     if (selection.topicId)

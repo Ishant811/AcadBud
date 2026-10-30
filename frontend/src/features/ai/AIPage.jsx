@@ -7,7 +7,7 @@ export function AIPage({
   onSubmit,
 }) {
   return (
-    <div className="ai-layout">
+    <div className="ai-layout nook-page-rebuild" data-workspace="ai-study-buddy">
       <section className="ai-hero">
         <div className="ai-orb">✦</div>
         <span className="eyebrow light-eyebrow">YOUR AI STUDY BUDDY</span>

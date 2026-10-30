@@ -6,6 +6,7 @@ class UserOut(BaseModel):
 
     id: int
     email: str
+    full_name: str | None = None
     role: str  # legacy display field; not an authorization source
     college_id: int | None = None
     is_platform_admin: bool = False
@@ -13,6 +14,9 @@ class UserOut(BaseModel):
 
 class RegisterIn(BaseModel):
     email: EmailStr
+    # Optional at the API boundary for compatibility with older clients; the
+    # current signup interface requires it for new registrations.
+    full_name: str | None = Field(default=None, min_length=2, max_length=120)
     password: str = Field(min_length=8, max_length=128)
     invitation_token: str | None = Field(default=None, min_length=32, max_length=256)
     captcha_token: str | None = Field(default=None, max_length=2048)

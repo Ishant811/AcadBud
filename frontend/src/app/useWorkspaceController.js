@@ -23,13 +23,10 @@ import {
   studySelectionFromLocation,
 } from "./routes.js";
 import { createWorkspaceActions } from "./workspaceActions.js";
+import { readSessionValue, removeSessionValue, writeSessionValue } from "../lib/sessionStorage.js";
 
 function readToken() {
-  try {
-    return sessionStorage.getItem("acadbud_token") || "";
-  } catch {
-    return "";
-  }
+  return readSessionValue("acadbud_token", "") || "";
 }
 
 export function useWorkspaceController() {
@@ -79,7 +76,14 @@ export function useWorkspaceController() {
     [updateStudyQuery],
   );
 
-  const [token, setToken] = useState(readToken);
+  const [sessionRestoring, setSessionRestoring] = useState(() => Boolean(readToken()));
+  const [token, setTokenState] = useState(readToken);
+  // Keep the restore screen synchronous with token changes so a saved session
+  // never flashes the sign-in form while its identity is being revalidated.
+  const setToken = useCallback((nextToken) => {
+    setSessionRestoring(Boolean(nextToken));
+    setTokenState(nextToken);
+  }, []);
 
   useEffect(() => {
     if (!token) queryClient.clear();
@@ -95,9 +99,11 @@ export function useWorkspaceController() {
     searchInputRef,
     setMobileDrawerOpen,
     setMobileSearchOpen,
+    setPalette,
     setSidebarCollapsed,
     setTheme,
     sidebarCollapsed,
+    palette,
     theme,
   } = shell;
 
@@ -118,8 +124,19 @@ export function useWorkspaceController() {
   const [aiTask, setAiTask] = useState("explain");
 
   const [aiContent, setAiContent] = useState("");
+  const [aiContext, setAiContext] = useState(null);
+  const [aiResultContext, setAiResultContext] = useState(null);
 
   const [aiResult, setAiResult] = useState(null);
+
+  const openStudyCompanionWithContext = useCallback((nextContext) => {
+    setAiContext(nextContext || null);
+    setAiTask("explain");
+    setAiContent(nextContext?.initialInstruction || "");
+    setAiResult(null);
+    setAiResultContext(null);
+    setPage("ai");
+  }, [setPage]);
 
   const [consent, setConsent] = useState(false);
 
@@ -139,14 +156,16 @@ export function useWorkspaceController() {
           ? () => supabaseAuth.getAccessToken()
           : undefined,
         onUnauthorized: () => {
-          sessionStorage.removeItem("acadbud_token");
+          // Storage can be blocked in privacy-restricted contexts. Clear the
+          // in-memory identity regardless; persistence must not block logout.
+          removeSessionValue("acadbud_token");
           if (FRONTEND_AUTH_MODE === "supabase") supabaseAuth.clearSession();
           setToken("");
           setUser(null);
           setContext(null);
         },
       }),
-    [token],
+    [token, setToken],
   );
   const studyApi = useMemo(() => createStudyApi(api), [api]);
   const loadDashboardFrequency = useCallback(
@@ -170,13 +189,45 @@ export function useWorkspaceController() {
   });
   const {
     announcements,
+    announcementsLoading,
+    announcementsError,
+    retryAnnouncements,
+    notificationsLoading,
+    notificationsError,
+    retryNotifications,
     bookmarks,
+    bookmarksLoading,
+    bookmarksError,
+    retryBookmarks,
+    practiceSummary,
+    practiceSummaryLoading,
+    practiceSummaryError,
+    practiceSummaryStale,
+    retryPracticeSummary,
     dashboard,
+    dashboardLoading,
+    dashboardError,
+    retryDashboard,
     deadlines,
+    deadlinesLoading,
+    deadlinesError,
+    officialDeadlinesUnavailable,
+    officialDeadlinesError,
+    retryDeadlines,
+    pendingProposalsLoading,
+    pendingProposalsError,
+    retryPendingProposals,
+    studyPlanLoading,
+    studyPlanError,
+    retryPlan,
     imports,
+    importsLoading,
+    importsError,
+    retryImports,
     isFetching: collectionsFetching,
     loadAnnouncements,
     loadBookmarks,
+    loadDashboard,
     loadDeadlines,
     loadImports,
     loadNotifications,
@@ -192,6 +243,8 @@ export function useWorkspaceController() {
     openSearchResult,
     search,
     searchLoading,
+    searchError,
+    retrySearch,
     searchResults,
     setSearch,
   } = useWorkspaceSearch({
@@ -223,10 +276,12 @@ export function useWorkspaceController() {
       if (!active) return;
       if (!token) {
         setBusy(false);
+        setSessionRestoring(false);
         setError("");
         return;
       }
 
+      setSessionRestoring(true);
       setBusy(true);
       setError("");
       return refreshContext()
@@ -234,7 +289,10 @@ export function useWorkspaceController() {
           if (active) setError(e.message);
         })
         .finally(() => {
-          if (active) setBusy(false);
+          if (active) {
+            setBusy(false);
+            setSessionRestoring(false);
+          }
         });
     });
 
@@ -286,14 +344,34 @@ export function useWorkspaceController() {
   const {
     subjects,
     studyLoading,
+    catalogueLoading,
+    catalogueError,
+    retryCatalogue,
     progress,
+    progressLoading,
+    progressError,
     loadProgress,
+    revealAnswer,
+    syllabusLoading,
+    syllabusError,
+    retrySyllabus,
+    frequencyLoading,
+    frequencyError,
+    retryFrequency,
+    questionsLoading,
+    questionsError,
+    retryQuestions,
+    practiceCollegesLoading,
+    practiceCollegesError,
+    retryPracticeColleges,
     reset: resetStudyWorkspace,
     versionedSyllabus,
     syllabusMessage,
     setSyllabusMessage,
     syllabus,
     frequency,
+    frequencyYears,
+    setFrequencyYears,
     questions,
     practiceColleges,
     topicRows,
@@ -314,6 +392,8 @@ export function useWorkspaceController() {
     setSelectedPracticeCollege("");
     setAiTask("explain");
     setAiContent("");
+    setAiContext(null);
+    setAiResultContext(null);
     setAiResult(null);
     setConsent(false);
     clearSearch();
@@ -333,7 +413,7 @@ export function useWorkspaceController() {
   ]);
 
   const logout = useCallback(() => {
-    sessionStorage.removeItem("acadbud_token");
+    removeSessionValue("acadbud_token");
     if (FRONTEND_AUTH_MODE === "supabase") {
       void supabaseAuth.signOut({ scope: "local" }).catch(() => supabaseAuth.clearSession());
     }
@@ -354,9 +434,11 @@ export function useWorkspaceController() {
       );
       // Only mark the workspace as authenticated after the provider identity has
       // been linked to a real AcadBud account by the backend.
-      sessionStorage.setItem("acadbud_token", session.access_token);
+      const savedForRestore = writeSessionValue("acadbud_token", session.access_token);
       setToken(session.access_token);
-      setNotice("Your AcadBud account is ready.");
+      setNotice(savedForRestore
+        ? "Your AcadBud account is ready."
+        : "Your AcadBud session is active in this tab, but browser storage prevented session restoration. Refreshing may require signing in again.");
       return userData;
     } finally {
       setBusy(false);
@@ -368,6 +450,12 @@ export function useWorkspaceController() {
     const resetId = window.setTimeout(resetUserData, 0);
     return () => window.clearTimeout(resetId);
   }, [token, resetUserData]);
+
+  const recordPracticeAttempt = useCallback(async (body) => {
+    const attempt = await workspaceApi.practiceAttempts.record(body);
+    await Promise.allSettled([retryPracticeSummary(), loadBookmarks()]);
+    return attempt;
+  }, [workspaceApi, retryPracticeSummary, loadBookmarks]);
 
   const filteredSubjects = useMemo(
     () =>
@@ -397,6 +485,7 @@ export function useWorkspaceController() {
   } = createWorkspaceActions({
     aiContent,
     aiTask,
+    aiContext,
     authApi,
     workspaceApi,
     bookmarks,
@@ -411,6 +500,7 @@ export function useWorkspaceController() {
     loadPlan,
     loadProgress,
     setAiResult,
+    setAiResultContext,
     setBusy,
     setConsent,
     setError,
@@ -420,12 +510,39 @@ export function useWorkspaceController() {
 
   return {
     activeCohortId,
+    sessionRestoring,
+    catalogueLoading,
+    catalogueError,
+    retryCatalogue,
+    progressLoading,
+    progressError,
+    syllabusLoading,
+    syllabusError,
+    retrySyllabus,
+    frequencyLoading,
+    frequencyError,
+    retryFrequency,
+    questionsLoading,
+    questionsError,
+    retryQuestions,
+    practiceCollegesLoading,
+    practiceCollegesError,
+    retryPracticeColleges,
     addDeadline,
     addStudyItem,
     aiContent,
+    aiContext,
     aiResult,
+    aiResultContext,
     aiTask,
+    openStudyCompanionWithContext,
     announcements,
+    announcementsLoading,
+    announcementsError,
+    retryAnnouncements,
+    notificationsLoading,
+    notificationsError,
+    retryNotifications,
     adminApi,
     questionBankApi,
     workspaceApi,
@@ -433,21 +550,44 @@ export function useWorkspaceController() {
     authSubmit,
     completeSupabaseAuth,
     bookmarks,
+    bookmarksLoading,
+    bookmarksError,
+    retryBookmarks,
+    practiceSummary,
+    practiceSummaryLoading,
+    practiceSummaryError,
+    practiceSummaryStale,
+    retryPracticeSummary,
+    recordPracticeAttempt,
     busy: busy || collectionsFetching || studyLoading,
     cohortOptions,
     consent,
     context,
     createClassDeadline,
     deadlines,
+    deadlinesLoading,
+    deadlinesError,
+    officialDeadlinesUnavailable,
+    officialDeadlinesError,
+    retryDeadlines,
     dashboard,
+    dashboardLoading,
+    dashboardError,
+    retryDashboard,
     decideDeadlineProposal,
     deleteStudyItem,
     error,
     filteredSubjects,
     frequency,
+    frequencyYears,
+    setFrequencyYears,
     generatePlan,
     imports,
+    importsLoading,
+    importsError,
+    retryImports,
     loadBookmarks,
+    loadDashboard,
     loadDashboardFrequency,
     loadImports,
     loadNotifications,
@@ -461,12 +601,18 @@ export function useWorkspaceController() {
     notice,
     notifications,
     onboardingApi,
+    removeBookmark: (item) => runAction(async () => { await workspaceApi.bookmarks.remove(item.id); await loadBookmarks(); }, "Bookmark removed."),
     openSearchResult,
     page,
     paperCategory,
+    palette,
     practiceColleges,
     pendingProposals,
+    pendingProposalsLoading,
+    pendingProposalsError,
+    retryPendingProposals,
     progress,
+    revealAnswer,
     proposeOfficialDeadline,
     refreshContext,
     publishAnnouncement,
@@ -475,10 +621,13 @@ export function useWorkspaceController() {
     search,
     searchInputRef,
     searchLoading,
+    searchError,
+    retrySearch,
     searchResults,
     selectedSubjectId,
     selectedTopicId,
     setAiContent,
+    setAiContext,
     setAiTask,
     setConsent,
     setError,
@@ -487,6 +636,7 @@ export function useWorkspaceController() {
     setOnboardingOpen,
     setNotice,
     setPage,
+    setPalette,
     setPaperCategory,
     setSelectedPracticeCollege,
     setSearch,
@@ -500,6 +650,9 @@ export function useWorkspaceController() {
     sidebarCollapsed,
     studyLoading,
     studyPlan,
+    studyPlanLoading,
+    studyPlanError,
+    retryPlan,
     subjects,
     syllabus,
     syllabusMessage,

@@ -13,8 +13,8 @@ from sqlalchemy import create_engine, select
 from sqlalchemy.orm import Session
 
 from app.core.database import Base
-from app.models import AuditEvent, ClassMembership, College, Cohort, FacultyAssignment, PlatformAdmin, Program, Subject, User
-from app.routers.admin_scopes import (create_cohort, create_faculty_assignment, create_membership, create_college, search_registered_users, assign_user_membership, grant_platform_admin, revoke_platform_admin)
+from app.models import AuditEvent, ClassMembership, College, CollegeAdminGrant, Cohort, FacultyAssignment, PlatformAdmin, Program, Subject, User
+from app.routers.admin_scopes import (create_cohort, create_faculty_assignment, create_membership, create_college, search_registered_users, assign_user_membership, grant_platform_admin, revoke_platform_admin, grant_college_admin, revoke_college_admin, list_college_admins)
 from app.schemas.admin_scopes import CollegeCreate, CohortCreate, FacultyAssignmentCreate, MembershipCreate
 
 
@@ -97,6 +97,28 @@ class AdminScopeApiTests(unittest.TestCase):
         grant_platform_admin(self.regular.id, self.admin, self.db)
         self.assertIsNotNone(self.db.get(PlatformAdmin, self.regular.id))
         self.assertTrue(self.db.scalar(select(AuditEvent.id).where(AuditEvent.action == "platform_admin.granted")))
+
+    def test_college_admin_grant_is_scoped_audited_and_does_not_change_legacy_role(self):
+        college_a = College(name="College A", slug="college-a")
+        college_b = College(name="College B", slug="college-b")
+        self.db.add_all([college_a, college_b]); self.db.commit()
+        grant_college_admin(college_a.id, self.regular.id, self.admin, self.db)
+        self.assertIsNotNone(self.db.get(CollegeAdminGrant, (self.regular.id, college_a.id)))
+        self.assertIsNone(self.db.get(CollegeAdminGrant, (self.regular.id, college_b.id)))
+        self.assertIsNone(self.db.get(PlatformAdmin, self.regular.id))
+        rows = list_college_admins(college_a.id, self.admin, self.db)
+        self.assertEqual([row["user_id"] for row in rows], [self.regular.id])
+        self.assertTrue(self.db.scalar(select(AuditEvent.id).where(AuditEvent.action == "college_admin.granted")))
+        revoke_college_admin(college_a.id, self.regular.id, self.admin, self.db)
+        self.assertIsNone(self.db.get(CollegeAdminGrant, (self.regular.id, college_a.id)))
+        self.assertTrue(self.db.scalar(select(AuditEvent.id).where(AuditEvent.action == "college_admin.revoked")))
+
+    def test_non_platform_admin_cannot_grant_college_admin(self):
+        college = College(name="Denied College", slug="denied-college")
+        self.db.add(college); self.db.commit()
+        with self.assertRaises(HTTPException) as error:
+            grant_college_admin(college.id, self.regular.id, self.regular, self.db)
+        self.assertEqual(error.exception.status_code, 403)
 
     def test_faculty_assignment_is_explicit_and_audited(self):
         college = College(name="Test College", slug="test-college")

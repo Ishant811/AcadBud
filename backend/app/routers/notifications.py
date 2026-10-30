@@ -16,13 +16,20 @@ router = APIRouter(prefix="/notifications", tags=["Notifications"])
 def list_my_notifications(
     unread_only: bool = False,
     limit: int = Query(50, ge=1, le=100),
+    offset: int = Query(0, ge=0, le=100000),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
     query = select(Notification).where(Notification.user_id == user.id)
     if unread_only:
         query = query.where(Notification.read_at.is_(None))
-    return list(db.scalars(query.order_by(Notification.created_at.desc(), Notification.id.desc()).limit(limit)).all())
+    return list(
+        db.scalars(
+            query.order_by(Notification.created_at.desc(), Notification.id.desc())
+            .offset(offset)
+            .limit(limit)
+        ).all()
+    )
 
 
 @router.get("/unread-count")

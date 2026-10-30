@@ -184,6 +184,21 @@ test("signup forwards invitation metadata and CAPTCHA to the provider without lo
   assert.equal(body.gotrue_meta_security.captcha_token, "turnstile-one-time-token");
 });
 
+test("signup sends a normalized display name as user metadata without replacing invitation metadata", async () => {
+  const { client, calls } = makeHarness(() => response({ user: { id: "u3", email: "student@example.com" }, session: null }));
+  await client.signUp({
+    email: "student@example.com",
+    password: "long-enough-password",
+    fullName: "  Ishant   Goyal  ",
+    invitationToken: "invite-token-that-is-long-enough-for-testing-456",
+  });
+  const body = JSON.parse(calls[0].options.body);
+  assert.deepEqual(body.data, {
+    full_name: "Ishant Goyal",
+    acadbud_invitation_token: "invite-token-that-is-long-enough-for-testing-456",
+  });
+});
+
 
 test("sign-in and password recovery forward CAPTCHA tokens when configured", async () => {
   const harness = makeHarness((url) => {

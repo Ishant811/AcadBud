@@ -6,8 +6,11 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
+from app.core.deps import get_optional_current_user
 from app.core.deps import require_admin
 from app.models import (AuditEvent, Deadline, Program, Question, Subject, Topic, Unit, User, SyllabusVersion, SyllabusVersionSubject)
+from app.services.catalogue_access import accessible_subject_ids, accessible_topic_ids
+from app.services.syllabus_view import get_authorized_subject_syllabus
 from app.schemas.frequency import PyqFrequencyOut
 from app.schemas.subject import SubjectCreate, SubjectOut, SubjectSyllabusOut, SubjectUpdate
 from app.schemas.unit import UnitCreate, UnitOut
@@ -36,8 +39,11 @@ def _subject_in_published_syllabus(db: Session, subject_id: int) -> bool:
 
 
 @router.get("", response_model=list[SubjectOut])
-def list_subjects(program_id: int | None = None, db: Session = Depends(get_db)):
-    query = select(Subject).order_by(Subject.id)
+def list_subjects(program_id: int | None = None, user: User | None = Depends(get_optional_current_user), db: Session = Depends(get_db)):
+    if not isinstance(user, User):
+        user = None
+    visible_subject_ids = accessible_subject_ids(db, user)
+    query = select(Subject).where(Subject.id.in_(visible_subject_ids)).order_by(Subject.id) if visible_subject_ids else select(Subject).where(Subject.id == -1)
     if program_id is not None:
         query = query.where(Subject.program_id == program_id)
     return db.scalars(query).all()
@@ -95,13 +101,27 @@ def update_subject(
 
 
 @router.get("/{subject_id}", response_model=SubjectOut)
-def get_subject(subject_id: int, db: Session = Depends(get_db)):
+def get_subject(subject_id: int, user: User | None = Depends(get_optional_current_user), db: Session = Depends(get_db)):
+    if not isinstance(user, User):
+        user = None
+    if subject_id not in accessible_subject_ids(db, user):
+        raise HTTPException(status_code=404, detail="Subject not found")
     return _get_subject_or_404(db, subject_id)
 
 
 @router.get("/{subject_id}/syllabus", response_model=SubjectSyllabusOut)
-def get_syllabus(subject_id: int, db: Session = Depends(get_db)):
-    return _get_subject_or_404(db, subject_id)
+def get_syllabus(
+    subject_id: int,
+    cohort_id: int | None = None,
+    user: User | None = Depends(get_optional_current_user),
+    db: Session = Depends(get_db),
+):
+    if not isinstance(user, User):
+        user = None
+    payload = get_authorized_subject_syllabus(db, subject_id, user, cohort_id)
+    if payload is None:
+        raise HTTPException(status_code=404, detail="Subject syllabus not found in your authorized context")
+    return payload
 
 
 @router.post("/{subject_id}/units", response_model=UnitOut, status_code=201)
@@ -124,30 +144,66 @@ def create_unit(
 def pyq_frequency(
     subject_id: int,
     years: int = Query(5, ge=1, le=20),
+    cohort_id: int | None = Query(None, ge=1),
+    user: User | None = Depends(get_optional_current_user),
     db: Session = Depends(get_db),
 ):
-    """How often each topic appears in the official papers of the last `years` years."""
-    _get_subject_or_404(db, subject_id)
-    return calculate_pyq_frequency(db, subject_id, years)
+    """How often each visible topic appears in accessible official papers."""
+    if not isinstance(user, User):
+        user = None
+    if cohort_id is not None:
+        # An explicit cohort scope is resolved through the same authorization
+        # contract as the syllabus tree. This also supports faculty who teach
+        # in several cohorts without combining their curricular visibility.
+        syllabus = get_authorized_subject_syllabus(db, subject_id, user, cohort_id)
+        if syllabus is None:
+            raise HTTPException(status_code=404, detail="Subject not found in your authorized syllabus scope")
+        scoped_ids = {
+            topic["id"]
+            for unit in syllabus.get("units", [])
+            for topic in unit.get("topics", [])
+        }
+        public_ids, _ = accessible_topic_ids(db, user)
+        allowed_ids = public_ids | scoped_ids
+        return calculate_pyq_frequency(
+            db, subject_id, years,
+            allowed_topic_ids=allowed_ids,
+            public_topic_ids=public_ids,
+            selected_topic_ids=scoped_ids,
+        )
+    if subject_id not in accessible_subject_ids(db, user):
+        raise HTTPException(status_code=404, detail="Subject not found")
+    public_ids, selected_ids = accessible_topic_ids(db, user)
+    return calculate_pyq_frequency(db, subject_id, years, allowed_topic_ids=public_ids | selected_ids, public_topic_ids=public_ids, selected_topic_ids=selected_ids)
 
 
 @router.get("/{subject_id}/practice-colleges", response_model=list[str])
-def list_practice_colleges(subject_id: int, db: Session = Depends(get_db)):
+def list_practice_colleges(subject_id: int, user: User | None = Depends(get_optional_current_user), db: Session = Depends(get_db)):
     """Colleges that have practice questions for this subject (for a filter menu)."""
-    _get_subject_or_404(db, subject_id)
-    return db.scalars(
+    if not isinstance(user, User):
+        user = None
+    if subject_id not in accessible_subject_ids(db, user):
+        raise HTTPException(status_code=404, detail="Subject not found")
+    public_ids, selected_ids = accessible_topic_ids(db, user)
+    allowed_ids = public_ids | selected_ids
+    if not allowed_ids:
+        return []
+    query = (
         select(Question.college)
         .select_from(Question)
         .join(Topic, Question.topic_id == Topic.id)
         .join(Unit, Topic.unit_id == Unit.id)
         .where(
-            Unit.subject_id == subject_id,
-            Question.category == "practice",
-            Question.college.is_not(None),
+            Unit.subject_id == subject_id, Topic.id.in_(allowed_ids),
+            Question.category == "practice", Question.college.is_not(None),
         )
-        .distinct()
-        .order_by(Question.college)
-    ).all()
+    )
+    if not selected_ids:
+        query = query.where(Question.is_public.is_(True))
+    elif public_ids:
+        from sqlalchemy import or_
+        query = query.where(or_(Topic.id.in_(selected_ids), (Topic.id.in_(public_ids) & Question.is_public.is_(True))))
+    return db.scalars(query.distinct().order_by(Question.college)).all()
 
 
 @admin_router.post("/import-csv")

@@ -10,6 +10,11 @@ import {
 
 test("known page paths map to stable IDs and back", () => {
   assert.equal(pageFromPath("/papers"), "papers");
+  assert.equal(pageFromPath("/quiz-lab"), "quiz-lab");
+  assert.equal(pageFromPath("/quiz-lab/42"), "quiz-lab");
+  assert.equal(pageFromPath("/classroom"), "classroom");
+  assert.equal(pathForPage("classroom"), "/classroom");
+  assert.equal(pathForPage("quiz-lab"), "/quiz-lab");
   assert.equal(pageFromPath("/papers/"), "papers");
   assert.equal(pathForPage("question-bank"), "/question-bank");
   assert.equal(pageFromPath("/unknown"), null);
@@ -49,4 +54,51 @@ test("navigation keeps study selections only on relevant pages", () => {
     pathname: "/settings",
     search: "",
   });
+});
+
+test("admin workstream navigation keeps only an allowed section in the URL", async () => {
+  const { locationForPage } = await import("./routes.js");
+  assert.deepEqual(
+    locationForPage("admin", "?subject_id=9&section=users", { section: "curriculum" }, "/home"),
+    { pathname: "/admin", search: "?section=curriculum" },
+  );
+  assert.deepEqual(
+    locationForPage("admin", "?subject_id=9", { section: "audit" }, "/home"),
+    { pathname: "/admin", search: "?section=audit" },
+  );
+  assert.deepEqual(
+    locationForPage("admin", "?section=audit", undefined, "/admin"),
+    { pathname: "/admin", search: "?section=audit" },
+  );
+  assert.deepEqual(
+    locationForPage("admin", "?section=users&unsafe=1", undefined, "/admin"),
+    { pathname: "/admin", search: "?section=users" },
+  );
+  assert.deepEqual(
+    locationForPage("admin", "?section=delete-everything", { section: "delete-everything" }, "/home"),
+    { pathname: "/admin", search: "" },
+  );
+});
+
+test("returning to the syllabus preserves the selected subject and topic", () => {
+  assert.deepEqual(
+    locationForPage("subjects", "?category=practice", { subject_id: 12, topic_id: 87 }, "/papers/12/87"),
+    { pathname: "/subjects/12", search: "?category=practice&topic_id=87" },
+  );
+  assert.deepEqual(
+    locationForPage("subjects", "", { subject_id: 12, topic_id: null }, "/papers/12/87"),
+    { pathname: "/subjects/12", search: "" },
+  );
+});
+
+
+test("Quiz Lab carries only supported syllabus and saved-question launch context", () => {
+  assert.deepEqual(
+    locationForPage("quiz-lab", "?subject_id=4&topic_id=8&source=saved&category=pyq&search=matrix&exam_year=2025&unsafe=1", undefined, "/quiz-lab"),
+    { pathname: "/quiz-lab", search: "?subject_id=4&topic_id=8&source=saved&category=pyq&search=matrix&exam_year=2025" },
+  );
+  assert.deepEqual(
+    locationForPage("quiz-lab", "?subject_id=4&token=secret", { source: "saved" }, "/bookmarks"),
+    { pathname: "/quiz-lab", search: "?source=saved" },
+  );
 });

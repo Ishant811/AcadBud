@@ -1,0 +1,48 @@
+/* Shared shell pass for the Study Nook interface rebuild. */
+.app-shell{--sidebar-width:252px;background:var(--bg)}
+.sidebar{padding:22px 14px 14px;background:var(--surface);border-right:1px solid var(--line);box-shadow:none}
+.brand-row{padding:2px 7px 25px;gap:9px}
+.sidebar .brand,.mobile-drawer .brand{gap:10px;font-size:19px;letter-spacing:-.055em}
+.logo-mark{width:34px;height:34px;border-radius:11px;box-shadow:none}
+.brand-beta{border-radius:999px;padding:4px 7px;font-size:8px}
+.sidebar-scroll{padding-inline:3px}
+.nav-section+.nav-section{margin-top:25px}
+.nav-label{padding:0 12px 9px;font-size:9px;letter-spacing:.14em}
+.side-nav{gap:4px}
+.nav-item{position:relative;min-height:42px;padding-inline:12px;border-radius:11px;font-size:12px;font-weight:600}
+.nav-item.active{background:var(--accentsoft);border-color:transparent;color:var(--accentink)}
+.nav-item.active::before{content:"";position:absolute;left:-4px;top:10px;bottom:10px;width:3px;border-radius:99px;background:var(--accentink)}
+.nav-item.active .nav-icon{color:var(--accentink)}
+.nav-icon{width:18px;height:18px}
+.sidebar-bottom{gap:9px;padding:12px 2px 0}
+.sidebar-study-note{padding:11px 10px;border-radius:13px;background:var(--bg);border-color:var(--line)}
+.sidebar-note-icon{border-radius:9px;background:var(--accentsoft);color:var(--accentink)}
+.sidebar-note-copy b{font-size:10px}.sidebar-note-copy small{font-size:9px}
+.sidebar-footer{padding:9px 8px;border-radius:13px;background:var(--bg)}
+.avatar{border-radius:11px}
+.main-area{min-height:100vh;background:var(--bg)}
+.topbar{position:sticky;top:0;z-index:20;min-height:70px;padding:12px clamp(20px,3vw,38px);gap:18px;border-bottom:1px solid color-mix(in srgb,var(--line) 80%,transparent);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(16px)}
+.desktop-brand{font-size:18px;font-weight:800;letter-spacing:-.055em}
+.desktop-primary-nav{gap:4px}
+.desktop-nav-item{min-height:36px;padding:0 12px;border-radius:10px;font-size:11px;font-weight:650}
+.desktop-nav-item.active{background:var(--surface2);color:var(--accentink)}
+.search-field{min-height:38px;border-radius:11px;background:var(--surface);border-color:var(--line)}
+.search-field input{font-size:11px}
+.top-actions{gap:8px}
+.icon-button,.profile-button{border-radius:11px}
+.profile-button{width:36px;height:36px}
+.content-area{width:100%;max-width:1600px;margin-inline:auto;padding:clamp(20px,3vw,38px)}
+.route-heading-row{padding:20px clamp(20px,3vw,38px) 0}
+.route-heading-row .page-heading h1{font-size:27px;letter-spacing:-.05em}
+.route-heading-row .page-heading p{margin-top:5px;font-size:12px}
+.footer-note{padding:8px clamp(20px,3vw,38px) 18px;color:var(--text2);font-size:10px}
+.mobile-nav{padding:7px 10px max(7px,env(safe-area-inset-bottom));border-top:1px solid var(--line);background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(16px)}
+.mobile-nav-item{min-height:50px;border-radius:12px}
+.mobile-nav-item.active{background:var(--accentsoft);color:var(--accentink)}
+.mobile-nav-item small{font-size:9px;font-weight:700}
+.mobile-drawer{padding:20px 14px;background:var(--surface)}
+.mobile-drawer-head{padding-bottom:20px;border-bottom:1px solid var(--line);margin-bottom:20px}
+.global-search-results{border-radius:15px;box-shadow:0 18px 45px rgba(35,30,22,.12)}
+@media(min-width:1024px){.sidebar{padding:22px 14px 14px}.sidebar-is-collapsed .sidebar{padding-inline:10px}.sidebar-is-collapsed .nav-item.active::before{left:-2px}}
+@media(max-width:1023px){.topbar{min-height:62px;padding:10px 15px;gap:10px}.content-area{padding:20px 18px 90px}.route-heading-row{padding:18px 18px 0}.desktop-primary-nav{display:none}}
+@media(max-width:540px){.content-area{padding:17px 13px 92px}.route-heading-row{padding:16px 13px 0}.topbar{padding:9px 12px}.footer-note{padding:5px 13px 15px}.mobile-nav{gap:4px}}

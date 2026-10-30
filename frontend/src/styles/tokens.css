@@ -1,73 +1,357 @@
-/* AcadBud semantic tokens. Shared primitives and feature pages consume these values. */
+/* AcadBud semantic theme tokens.
+   A palette supplies colours; data-theme independently selects its light/dark values.
+   Components should consume semantic tokens rather than duplicate hex values. */
 :root {
   color-scheme: light;
-  --font-sans:
-    "DM Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont,
-    "Segoe UI", sans-serif;
-  --font-display:
-    "Bricolage Grotesque", "DM Sans", ui-sans-serif, system-ui, sans-serif;
-  --bg: #f4f4ef;
-  --surface: #ffffff;
-  --surface2: #eceee7;
-  --track: #e0e3d8;
-  --text: #1d2118;
-  --text2: #656b5e;
-  --line: #dfe2d8;
-  --accent: #c8f03c;
-  --accentink: #394713;
-  --accentsoft: #edf5ce;
-  --onaccent: #0e1014;
-  --dark: #ffffff;
-  --dark2: #eceee7;
-  --ondark: #1d2118;
-  --ondark2: #656b5e;
-  --hero: #ffffff;
-  --auth-visual-bg: #171a21;
-  --yellow: #c8f03c;
-  --onyellow: #0e1014;
-  --red: #b53c45;
-  --redsoft: #fae9e9;
-  --amber: #875a13;
-  --green: #3e6f26;
-  --greensoft: #e7f1dd;
-  --shadow: 0 14px 38px rgba(29, 33, 24, 0.07);
-  --radius: 24px;
-  --radius-sm: 12px;
-  --radius-md: 16px;
-  --radius-lg: 22px;
-  --radius-xl: 30px;
-  --focus-ring: 0 0 0 3px rgba(117, 148, 24, 0.24);
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-display: "DM Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+
+  /* Default: Lavender Orbit — designed for the light mode. */
+  --color-bg: #f7f5ff;
+  --color-surface: #ffffff;
+  --color-surface-2: #eae5ff;
+  --color-track: #ddd6f5;
+  --color-text: #25213d;
+  --color-text-muted: #5c5874;
+  --color-border: #dcd6ef;
+  --color-accent: #694ccf;
+  --color-accent-strong: #5436b3;
+  --color-accent-ink: #47358e;
+  --color-accent-soft: #eae5ff;
+  --color-on-accent: #ffffff;
+  --color-secondary: #a0447e;
+  --color-secondary-ink: #722a58;
+  --color-secondary-soft: #f8e0ee;
+  --color-on-secondary: #ffffff;
+  --color-sidebar: #25213f;
+  --color-sidebar-2: #302b52;
+  --color-sidebar-text: #f7f4ff;
+  --color-sidebar-muted: #c6bfe0;
+  --color-positive: #316f54;
+  --color-positive-soft: #d8f5e8;
+  --color-danger: #ad3e55;
+  --color-danger-soft: #fce8ed;
+  --color-warning: #815115;
+  --color-warning-ink: #68400b;
+  --color-shadow: 41 33 77;
+  --color-focus-ring: 112 85 217;
+
+  /* Backwards-compatible semantic aliases used by existing feature CSS. */
+  --bg: var(--color-bg);
+  --surface: var(--color-surface);
+  --surface2: var(--color-surface-2);
+  --track: var(--color-track);
+  --text: var(--color-text);
+  --text2: var(--color-text-muted);
+  --line: var(--color-border);
+  --accent: var(--color-accent);
+  --accent-strong: var(--color-accent-strong);
+  --accentink: var(--color-accent-ink);
+  --accentsoft: var(--color-accent-soft);
+  --onaccent: var(--color-on-accent);
+  --secondary-accent: var(--color-secondary);
+  --secondary-ink: var(--color-secondary-ink);
+  --secondary-soft: var(--color-secondary-soft);
+  --onsecondary: var(--color-on-secondary);
+  --dark: var(--color-sidebar);
+  --dark2: var(--color-sidebar-2);
+  --ondark: var(--color-sidebar-text);
+  --ondark2: var(--color-sidebar-muted);
+  --hero: var(--color-sidebar);
+  --auth-visual-bg: var(--color-sidebar);
+  --yellow: var(--color-warning);
+  --onyellow: #241d0c;
+  --red: var(--color-danger);
+  --redsoft: var(--color-danger-soft);
+  --amber: var(--color-warning-ink);
+  --green: var(--color-positive);
+  --greensoft: var(--color-positive-soft);
+  --sage: var(--color-accent-soft);
+  --forest-sage: var(--color-accent);
+  --oak: var(--color-surface-2);
+  --clay: var(--color-secondary);
+  --shadow: 0 8px 26px rgb(var(--color-shadow) / 0.08);
+  --focus-ring: 0 0 0 3px rgb(var(--color-focus-ring) / 0.28);
+  --radius: 16px;
+  --radius-sm: 10px;
+  --radius-md: 14px;
+  --radius-lg: 18px;
+  --radius-xl: 24px;
   font-family: var(--font-sans);
   background: var(--bg);
   color: var(--text);
+
+  /* Additional palette shades for lively surfaces and charts. */
+  --color-tertiary: #168E91;
+  --color-tertiary-ink: #0B6265;
+  --color-tertiary-soft: #D8F4F0;
+  --color-quaternary: #B86A26;
+  --color-quaternary-ink: #81441A;
+  --color-quaternary-soft: #FFE9D5;
+  --color-info: #356FD1;
+  --color-info-ink: #214B99;
+  --color-info-soft: #E4EDFF;
+  --color-chart-1: var(--color-accent);
+  --color-chart-2: var(--color-secondary);
+  --color-chart-3: var(--color-tertiary);
+  --color-chart-4: var(--color-quaternary);
+  --color-chart-5: var(--color-info);
 }
 
+/* Lavender Orbit — dark mode. */
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --bg: #0e1014;
-  --surface: #171a21;
-  --surface2: #20242d;
-  --track: #292e38;
-  --text: #f2f3f5;
-  --text2: #a3a9b6;
-  --line: #272b35;
-  --accent: #c8f03c;
-  --accentink: #c8f03c;
-  --accentsoft: #272e19;
-  --onaccent: #0e1014;
-  --dark: #171a21;
-  --dark2: #20242d;
-  --ondark: #f2f3f5;
-  --ondark2: #a3a9b6;
-  --hero: #171a21;
-  --auth-visual-bg: #171a21;
-  --yellow: #c8f03c;
-  --onyellow: #0e1014;
-  --red: #ff8585;
-  --redsoft: #382329;
-  --amber: #f4c56b;
-  --green: #a8dc69;
-  --greensoft: #25321e;
-  --shadow: 0 18px 48px rgba(0, 0, 0, 0.28);
-  --focus-ring: 0 0 0 3px rgba(200, 240, 60, 0.28);
+  --color-bg: #141426;
+  --color-surface: #201e39;
+  --color-surface-2: #292648;
+  --color-track: #3d375f;
+  --color-text: #f5f1ff;
+  --color-text-muted: #c7c1df;
+  --color-border: #3a3557;
+  --color-accent: #b9a7ff;
+  --color-accent-strong: #cebeff;
+  --color-accent-ink: #e7dfff;
+  --color-accent-soft: #393052;
+  --color-on-accent: #21183a;
+  --color-secondary: #f4a6c8;
+  --color-secondary-ink: #ffd5e7;
+  --color-secondary-soft: #512b3e;
+  --color-on-secondary: #2a0d1e;
+  --color-sidebar: #111326;
+  --color-sidebar-2: #222040;
+  --color-sidebar-text: #f5f1ff;
+  --color-sidebar-muted: #bdb4df;
+  --color-positive: #8de5c0;
+  --color-positive-soft: #1d4236;
+  --color-danger: #ff9cab;
+  --color-danger-soft: #512b39;
+  --color-warning: #ffd38a;
+  --color-warning-ink: #f3cd84;
+  --color-shadow: 0 0 0;
+  --color-focus-ring: 185 167 255;
+
+  /* Additional palette shades for lively surfaces and charts. */
+  --color-tertiary: #70E1D4;
+  --color-tertiary-ink: #C9FFF6;
+  --color-tertiary-soft: #1B4745;
+  --color-quaternary: #FFBD7F;
+  --color-quaternary-ink: #FFE1BC;
+  --color-quaternary-soft: #503321;
+  --color-info: #9ABEFF;
+  --color-info-ink: #D8E6FF;
+  --color-info-soft: #26375D;
+}
+
+/* Peach Soda */
+:root[data-palette="peach-soda"] {
+  --color-bg: #fff7f3; --color-surface: #fffcfa; --color-surface-2: #fce5de; --color-track: #f3d3c9;
+  --color-text: #3a2429; --color-text-muted: #73545c; --color-border: #ebd4ce;
+  --color-accent: #ae394f; --color-accent-strong: #922d43; --color-accent-ink: #773042; --color-accent-soft: #fce5de; --color-on-accent: #ffffff;
+  --color-secondary: #a3542f; --color-secondary-ink: #7f3c20; --color-secondary-soft: #ffe4d2; --color-on-secondary: #ffffff;
+  --color-sidebar: #432731; --color-sidebar-2: #583441; --color-sidebar-text: #fff2ee; --color-sidebar-muted: #f0cfd0;
+  --color-positive: #26734f; --color-positive-soft: #dff5e9; --color-danger: #b52f48; --color-danger-soft: #fce4e8;
+  --color-warning: #81500f; --color-warning-ink: #68400b; --color-shadow: 80 36 43; --color-focus-ring: 184 62 88;
+
+  /* Additional palette shades for lively surfaces and charts. */
+  --color-tertiary: #267C6C;
+  --color-tertiary-ink: #155748;
+  --color-tertiary-soft: #DDF4EA;
+  --color-quaternary: #AF7813;
+  --color-quaternary-ink: #714A08;
+  --color-quaternary-soft: #FFF0C7;
+  --color-info: #3475B8;
+  --color-info-ink: #214F82;
+  --color-info-soft: #E4F0FF;
+}
+:root[data-theme="dark"][data-palette="peach-soda"] {
+  --color-bg: #1f171b; --color-surface: #2c2026; --color-surface-2: #3a2730; --color-track: #553842;
+  --color-text: #fff0ed; --color-text-muted: #e0bec3; --color-border: #503540;
+  --color-accent: #ff9ba4; --color-accent-strong: #ffc0c5; --color-accent-ink: #ffdce0; --color-accent-soft: #53303b; --color-on-accent: #3f1420;
+  --color-secondary: #ffbf91; --color-secondary-ink: #ffd8bd; --color-secondary-soft: #4a3025; --color-on-secondary: #382012;
+  --color-sidebar: #1a1118; --color-sidebar-2: #30202a; --color-sidebar-text: #fff0ed; --color-sidebar-muted: #e2c3cb;
+  --color-positive: #8de5b5; --color-positive-soft: #204332; --color-danger: #ff9ba4; --color-danger-soft: #51252f;
+  --color-warning: #ffd18d; --color-warning-ink: #ffdaa0; --color-shadow: 0 0 0; --color-focus-ring: 255 155 164;
+
+  /* Additional palette shades for lively surfaces and charts. */
+  --color-tertiary: #8EE1CB;
+  --color-tertiary-ink: #D6FFF1;
+  --color-tertiary-soft: #1E473C;
+  --color-quaternary: #FFD57C;
+  --color-quaternary-ink: #FFF0C5;
+  --color-quaternary-soft: #4A3A20;
+  --color-info: #9CCBFF;
+  --color-info-ink: #DDEBFF;
+  --color-info-soft: #1D3651;
+}
+
+/* Ocean Pop */
+:root[data-palette="ocean-pop"] {
+  --color-bg: #f1faff; --color-surface: #ffffff; --color-surface-2: #dfefff; --color-track: #cde5f8;
+  --color-text: #16324a; --color-text-muted: #4f6c83; --color-border: #c7ddec;
+  --color-accent: #196aa3; --color-accent-strong: #155580; --color-accent-ink: #154b70; --color-accent-soft: #dfefff; --color-on-accent: #ffffff;
+  --color-secondary: #087d77; --color-secondary-ink: #075d5a; --color-secondary-soft: #d7f4ee; --color-on-secondary: #ffffff;
+  --color-sidebar: #123047; --color-sidebar-2: #1d4662; --color-sidebar-text: #f0faff; --color-sidebar-muted: #c2e0f2;
+  --color-positive: #20765d; --color-positive-soft: #d8f5eb; --color-danger: #b33c50; --color-danger-soft: #ffe5e9;
+  --color-warning: #80510c; --color-warning-ink: #65400b; --color-shadow: 20 55 83; --color-focus-ring: 31 119 180;
+
+  /* Additional palette shades for lively surfaces and charts. */
+  --color-tertiary: #C75360;
+  --color-tertiary-ink: #84303A;
+  --color-tertiary-soft: #FFE3E6;
+  --color-quaternary: #A76B12;
+  --color-quaternary-ink: #704408;
+  --color-quaternary-soft: #FFF0C7;
+  --color-info: #7561D6;
+  --color-info-ink: #493A9E;
+  --color-info-soft: #ECE8FF;
+}
+:root[data-theme="dark"][data-palette="ocean-pop"] {
+  --color-bg: #0d1b28; --color-surface: #13283a; --color-surface-2: #1c364a; --color-track: #29495e;
+  --color-text: #eaf7ff; --color-text-muted: #b8d1e3; --color-border: #29495e;
+  --color-accent: #7bcaff; --color-accent-strong: #a4dcff; --color-accent-ink: #d1ebfb; --color-accent-soft: #1c3b52; --color-on-accent: #0c2437;
+  --color-secondary: #63d9cb; --color-secondary-ink: #bdf8ee; --color-secondary-soft: #17453f; --color-on-secondary: #082f2b;
+  --color-sidebar: #081522; --color-sidebar-2: #173047; --color-sidebar-text: #eaf7ff; --color-sidebar-muted: #b5d3e7;
+  --color-positive: #7ce0bb; --color-positive-soft: #174237; --color-danger: #ff9baa; --color-danger-soft: #512a39;
+  --color-warning: #ffd487; --color-warning-ink: #ffe0a7; --color-shadow: 0 0 0; --color-focus-ring: 123 202 255;
+
+  /* Additional palette shades for lively surfaces and charts. */
+  --color-tertiary: #FF9EAB;
+  --color-tertiary-ink: #FFDCE0;
+  --color-tertiary-soft: #512B37;
+  --color-quaternary: #FFD56E;
+  --color-quaternary-ink: #FFF0BD;
+  --color-quaternary-soft: #49391C;
+  --color-info: #B5A8FF;
+  --color-info-ink: #E6E0FF;
+  --color-info-soft: #302A52;
+}
+
+/* Mint Arcade */
+:root[data-palette="mint-arcade"] {
+  --color-bg: #f1fbf6; --color-surface: #ffffff; --color-surface-2: #d8f5e8; --color-track: #c1ead8;
+  --color-text: #19352b; --color-text-muted: #4f7063; --color-border: #cfe8db;
+  --color-accent: #2e7957; --color-accent-strong: #1e6143; --color-accent-ink: #20533d; --color-accent-soft: #d8f5e8; --color-on-accent: #ffffff;
+  --color-secondary: #6f4bb8; --color-secondary-ink: #42276e; --color-secondary-soft: #ede5ff; --color-on-secondary: #ffffff;
+  --color-sidebar: #18372c; --color-sidebar-2: #214d3b; --color-sidebar-text: #f0fff7; --color-sidebar-muted: #c5e8d6;
+  --color-positive: #26724d; --color-positive-soft: #dcf5e6; --color-danger: #b23d56; --color-danger-soft: #fde5eb;
+  --color-warning: #80500d; --color-warning-ink: #68400b; --color-shadow: 24 65 49; --color-focus-ring: 46 121 87;
+
+  /* Additional palette shades for lively surfaces and charts. */
+  --color-tertiary: #A56B0A;
+  --color-tertiary-ink: #704700;
+  --color-tertiary-soft: #FFF0C7;
+  --color-quaternary: #B84C60;
+  --color-quaternary-ink: #812B40;
+  --color-quaternary-soft: #FFE5EA;
+  --color-info: #347BB9;
+  --color-info-ink: #214C7F;
+  --color-info-soft: #E3F1FF;
+}
+:root[data-theme="dark"][data-palette="mint-arcade"] {
+  --color-bg: #10251d; --color-surface: #183329; --color-surface-2: #214234; --color-track: #315647;
+  --color-text: #edfff5; --color-text-muted: #bcdccd; --color-border: #315647;
+  --color-accent: #83e0a7; --color-accent-strong: #a7efc1; --color-accent-ink: #b7f3cd; --color-accent-soft: #234c39; --color-on-accent: #103321;
+  --color-secondary: #c1a5ff; --color-secondary-ink: #e3d6ff; --color-secondary-soft: #342c4c; --color-on-secondary: #21162f;
+  --color-sidebar: #0b1b14; --color-sidebar-2: #19392a; --color-sidebar-text: #edfff5; --color-sidebar-muted: #b8e0ca;
+  --color-positive: #83e0a7; --color-positive-soft: #1f4431; --color-danger: #ff9db3; --color-danger-soft: #512839;
+  --color-warning: #ffda8c; --color-warning-ink: #ffe5ab; --color-shadow: 0 0 0; --color-focus-ring: 131 224 167;
+
+  /* Additional palette shades for lively surfaces and charts. */
+  --color-tertiary: #FFD376;
+  --color-tertiary-ink: #FFF0BF;
+  --color-tertiary-soft: #493B20;
+  --color-quaternary: #FF9DB2;
+  --color-quaternary-ink: #FFD9E1;
+  --color-quaternary-soft: #512936;
+  --color-info: #9ACDFF;
+  --color-info-ink: #DCEEFF;
+  --color-info-soft: #203A52;
+}
+
+/* Berry Blossom */
+:root[data-palette="berry-blossom"] {
+  --color-bg: #fff5fb; --color-surface: #fffbfe; --color-surface-2: #f8e0f1; --color-track: #f0cde4;
+  --color-text: #3c2137; --color-text-muted: #76556f; --color-border: #eed4e7;
+  --color-accent: #9d3b7f; --color-accent-strong: #812b67; --color-accent-ink: #722a5f; --color-accent-soft: #f8e0f1; --color-on-accent: #ffffff;
+  --color-secondary: #515bb8; --color-secondary-ink: #333b86; --color-secondary-soft: #e4e7ff; --color-on-secondary: #ffffff;
+  --color-sidebar: #34203b; --color-sidebar-2: #4a2b52; --color-sidebar-text: #fff3ff; --color-sidebar-muted: #e8c9e2;
+  --color-positive: #267452; --color-positive-soft: #ddf5e9; --color-danger: #b33b58; --color-danger-soft: #fde5ef;
+  --color-warning: #845111; --color-warning-ink: #68400b; --color-shadow: 70 32 68; --color-focus-ring: 169 67 138;
+
+  /* Additional palette shades for lively surfaces and charts. */
+  --color-tertiary: #27775E;
+  --color-tertiary-ink: #18563F;
+  --color-tertiary-soft: #DEF5E9;
+  --color-quaternary: #B65C34;
+  --color-quaternary-ink: #7D3A20;
+  --color-quaternary-soft: #FFE7D9;
+  --color-info: #2B76B6;
+  --color-info-ink: #1B4B7B;
+  --color-info-soft: #E3F1FF;
+}
+:root[data-theme="dark"][data-palette="berry-blossom"] {
+  --color-bg: #1c1220; --color-surface: #2a1c2f; --color-surface-2: #392540; --color-track: #513651;
+  --color-text: #fdefff; --color-text-muted: #e0c6de; --color-border: #513651;
+  --color-accent: #e99add; --color-accent-strong: #f2b3e8; --color-accent-ink: #f6d7f2; --color-accent-soft: #492943; --color-on-accent: #381a32;
+  --color-secondary: #abb2ff; --color-secondary-ink: #d9dcff; --color-secondary-soft: #302c55; --color-on-secondary: #17163a;
+  --color-sidebar: #190f1e; --color-sidebar-2: #312039; --color-sidebar-text: #fdefff; --color-sidebar-muted: #dec5df;
+  --color-positive: #8ae0b5; --color-positive-soft: #1e4233; --color-danger: #ff9bb8; --color-danger-soft: #52243b;
+  --color-warning: #ffd48a; --color-warning-ink: #ffe0a5; --color-shadow: 0 0 0; --color-focus-ring: 233 154 221;
+
+  /* Additional palette shades for lively surfaces and charts. */
+  --color-tertiary: #8DE5BD;
+  --color-tertiary-ink: #CBFFE3;
+  --color-tertiary-soft: #1E4437;
+  --color-quaternary: #FFC19B;
+  --color-quaternary-ink: #FFE1CD;
+  --color-quaternary-soft: #4B3025;
+  --color-info: #A5D7FF;
+  --color-info-ink: #DBEEFF;
+  --color-info-soft: #203A51;
+}
+
+/* Graphite Neon */
+:root[data-palette="graphite-neon"] {
+  --color-bg: #f5f6f2; --color-surface: #ffffff; --color-surface-2: #e9ede3; --color-track: #d8ded0;
+  --color-text: #242b26; --color-text-muted: #59645c; --color-border: #d9e0d6;
+  --color-accent: #52672d; --color-accent-strong: #3b4e1d; --color-accent-ink: #394c14; --color-accent-soft: #eaf6b5; --color-on-accent: #ffffff;
+  --color-secondary: #984367; --color-secondary-ink: #762c4d; --color-secondary-soft: #f8e3ed; --color-on-secondary: #ffffff;
+  --color-sidebar: #24272b; --color-sidebar-2: #33373b; --color-sidebar-text: #f5f7f1; --color-sidebar-muted: #d0d4cd;
+  --color-positive: #286a45; --color-positive-soft: #def3e4; --color-danger: #ae3f4f; --color-danger-soft: #fde7e9;
+  --color-warning: #815311; --color-warning-ink: #68400b; --color-shadow: 39 45 34; --color-focus-ring: 82 103 45;
+
+  /* Additional palette shades for lively surfaces and charts. */
+  --color-tertiary: #267B9B;
+  --color-tertiary-ink: #1A566C;
+  --color-tertiary-soft: #DDF5FF;
+  --color-quaternary: #AB6A16;
+  --color-quaternary-ink: #70450B;
+  --color-quaternary-soft: #FFF0C8;
+  --color-info: #A14C77;
+  --color-info-ink: #762D53;
+  --color-info-soft: #F9E2EE;
+}
+:root[data-theme="dark"][data-palette="graphite-neon"] {
+  --color-bg: #151719; --color-surface: #212427; --color-surface-2: #2d3133; --color-track: #3d4443;
+  --color-text: #f2f5ef; --color-text-muted: #c2ccc1; --color-border: #3d4443;
+  --color-accent: #d6f36a; --color-accent-strong: #e8ff98; --color-accent-ink: #e9f9aa; --color-accent-soft: #35401f; --color-on-accent: #202610;
+  --color-secondary: #ff9ac1; --color-secondary-ink: #ffd2e4; --color-secondary-soft: #472536; --color-on-secondary: #35101f;
+  --color-sidebar: #101214; --color-sidebar-2: #282c30; --color-sidebar-text: #f2f5ef; --color-sidebar-muted: #c5cec1;
+  --color-positive: #b0ec7e; --color-positive-soft: #2b3e20; --color-danger: #ff9baa; --color-danger-soft: #512a39;
+  --color-warning: #ffd487; --color-warning-ink: #ffe0a7; --color-shadow: 0 0 0; --color-focus-ring: 214 243 106;
+
+  /* Additional palette shades for lively surfaces and charts. */
+  --color-tertiary: #7DDCFA;
+  --color-tertiary-ink: #D2F6FF;
+  --color-tertiary-soft: #1F3F4D;
+  --color-quaternary: #FFD26B;
+  --color-quaternary-ink: #FFF0B9;
+  --color-quaternary-soft: #4C3B1F;
+  --color-info: #FF9FC8;
+  --color-info-ink: #FFD8E8;
+  --color-info-soft: #4C2438;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
 }

@@ -41,6 +41,16 @@ export function useWorkspaceSearch({
       ? EMPTY_RESULTS
       : (searchQuery.data ?? EMPTY_RESULTS);
   const searchLoading = isWaitingForDebounce || searchQuery.isFetching;
+  const searchError = Boolean(
+    queryText.length >= 2 &&
+    !isWaitingForDebounce &&
+    searchQuery.isError,
+  );
+  const retrySearch = useCallback(async () => {
+    const result = await searchQuery.refetch();
+    if (result.error) throw result.error;
+    return result.data;
+  }, [searchQuery.refetch]);
 
   const clearSearch = useCallback(() => {
     setSearch("");
@@ -70,6 +80,8 @@ export function useWorkspaceSearch({
     openSearchResult,
     search,
     searchLoading,
+    searchError,
+    retrySearch,
     searchResults,
     setSearch,
   };

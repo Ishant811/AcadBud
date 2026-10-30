@@ -1,6 +1,6 @@
 import Select from "@/components/ui/Select.jsx";
 import { useState, useEffect, useCallback } from "react";
-import { Moon, Sun } from "lucide-react";
+import { Monitor, Moon, Sun } from "lucide-react";
 import { formatDateTime } from "@/lib/format.js";
 import { QuestionContributorManager } from "@/features/admin/components/QuestionContributorManager.jsx";
 import { UserAccessManager } from "@/features/admin/components/UserAccessManager.jsx";
@@ -260,7 +260,7 @@ export function SettingsPage({
     }
   }
   return (
-    <div className={`page-stack${isAdminMode ? " platform-admin-page" : " settings-page"}`}>
+    <div className={`page-stack nook-page-rebuild${isAdminMode ? " platform-admin-page" : " settings-page"}`} data-workspace={isAdminMode ? "administration" : "account-settings"}>
       <div className="page-intro-row">
         <div>
           <span className="eyebrow">{isAdminMode ? "WORKSPACE ADMINISTRATION" : "PREFERENCES"}</span>
@@ -763,19 +763,27 @@ export function SettingsPage({
       <section className="panel settings-card">
         <h2>Appearance</h2>
         <p className="muted">The theme is saved in this browser.</p>
-        <div className="theme-choice">
+        <div className="theme-choice" role="group" aria-label="Color theme">
           <button
-            className={
-              theme === "light" ? "theme-option active" : "theme-option"
-            }
+            type="button"
+            aria-pressed={theme === "system"}
+            className={theme === "system" ? "theme-option active" : "theme-option"}
+            onClick={() => onTheme("system")}
+          >
+            <Monitor size={15} aria-hidden="true" /> System
+          </button>
+          <button
+            type="button"
+            aria-pressed={theme === "light"}
+            className={theme === "light" ? "theme-option active" : "theme-option"}
             onClick={() => onTheme("light")}
           >
             <Sun size={15} aria-hidden="true" /> Light
           </button>
           <button
-            className={
-              theme === "dark" ? "theme-option active" : "theme-option"
-            }
+            type="button"
+            aria-pressed={theme === "dark"}
+            className={theme === "dark" ? "theme-option active" : "theme-option"}
             onClick={() => onTheme("dark")}
           >
             <Moon size={15} aria-hidden="true" /> Dark

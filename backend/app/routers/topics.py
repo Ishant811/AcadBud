@@ -4,10 +4,12 @@ from sqlalchemy.orm import Session
 
 from app.core.constants import QUESTION_CATEGORIES, pattern_of
 from app.core.database import get_db
+from app.core.deps import get_optional_current_user
 from app.core.deps import require_admin
 from app.models import AuditEvent, Question, Topic, SyllabusVersion, SyllabusVersionSubject, SyllabusVersionUnit, SyllabusVersionTopic, User
 from app.schemas.topic import TopicOut, TopicUpdate
 from app.schemas.question import QuestionPublicOut
+from app.services.catalogue_access import accessible_topic_ids, selected_college_name
 
 router = APIRouter(prefix="/topics", tags=["Topics"])
 
@@ -17,6 +19,7 @@ def list_topic_questions(
     topic_id: int,
     category: str = Query("pyq", pattern=pattern_of(QUESTION_CATEGORIES)),
     college: str | None = None,
+    user: User | None = Depends(get_optional_current_user),
     db: Session = Depends(get_db),
 ):
     """Questions of a topic, newest first.
@@ -24,12 +27,21 @@ def list_topic_questions(
     category=pyq       official university papers (default)
     category=practice  college papers; add ?college=... to see one college only
     """
-    if db.get(Topic, topic_id) is None:
+    if not isinstance(user, User):
+        user = None
+    public_ids, selected_ids = accessible_topic_ids(db, user)
+    if topic_id not in public_ids | selected_ids:
         raise HTTPException(status_code=404, detail="Topic not found")
-    query = select(Question).where(
-        Question.topic_id == topic_id,
-        Question.category == category,
-    )
+    query = select(Question).where(Question.topic_id == topic_id, Question.category == category)
+    if topic_id not in selected_ids:
+        query = query.where(Question.is_public.is_(True))
+    elif category == "practice":
+        from sqlalchemy import or_
+        college_name = selected_college_name(db, user)
+        if college_name:
+            query = query.where(or_(Question.is_public.is_(True), Question.college == college_name))
+        else:
+            query = query.where(Question.is_public.is_(True))
     if category == "practice" and college:
         query = query.where(Question.college == college)
     query = query.order_by(

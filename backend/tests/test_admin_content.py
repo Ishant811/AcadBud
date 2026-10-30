@@ -12,7 +12,7 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session
 
 from app.core.database import check_schema, upgrade_schema
-from app.models import Question, Topic
+from app.models import AuditEvent, Question, Topic, User
 from app.services import images
 from app.services import questions as service
 from scripts.seed_programs import seed_programs
@@ -93,6 +93,30 @@ class QuestionAdminTests(SeededDatabase):
         question = self.create()
         self.assertIsNotNone(question.id)
         self.assertEqual((question.category, question.college, question.image_url), ("pyq", None, None))
+
+    def test_question_create_update_delete_are_audited_without_copying_question_body(self):
+        actor = User(email="question-editor@example.test", password_hash="test-only")
+        self.session.add(actor)
+        self.session.commit()
+        question = service.create_question(
+            self.session, self.data(question_text="Private question body", answer_text="Private answer"),
+            self.dir, created_by_user_id=actor.id,
+        )
+        created = self.session.query(AuditEvent).filter_by(action="question.created", resource_id=str(question.id)).one()
+        self.assertEqual(created.actor_user_id, actor.id)
+        self.assertEqual(created.resource_type, "question")
+        self.assertNotIn("question_text", created.event_data)
+        self.assertNotIn("answer_text", created.event_data)
+
+        service.update_question(self.session, question, {"marks": 4}, self.dir, updated_by_user_id=actor.id)
+        updated = self.session.query(AuditEvent).filter_by(action="question.updated", resource_id=str(question.id)).one()
+        self.assertEqual(updated.actor_user_id, actor.id)
+        self.assertEqual(updated.event_data["fields"], ["marks"])
+
+        service.delete_question(self.session, question, self.dir, deleted_by_user_id=actor.id)
+        deleted = self.session.query(AuditEvent).filter_by(action="question.deleted", resource_id=str(question.id)).one()
+        self.assertEqual(deleted.actor_user_id, actor.id)
+        self.assertEqual(deleted.event_data["question_no"], question.question_no)
 
     def test_official_questions_never_keep_a_college(self):
         self.assertIsNone(self.create(college="Some College").college)

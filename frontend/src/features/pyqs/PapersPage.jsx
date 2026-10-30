@@ -18,16 +18,55 @@ export function PapersPage({
   questions,
   bookmarks,
   onBookmark,
+  onRevealAnswer,
   practiceColleges,
   selectedPracticeCollege,
   setSelectedPracticeCollege,
 }) {
   const [questionSearch, setQuestionSearch] = useState("");
   const [yearFilter, setYearFilter] = useState("all");
+  const [topicOrder, setTopicOrder] = useState("syllabus");
+  const [revealedAnswers, setRevealedAnswers] = useState({});
+  const [revealingAnswers, setRevealingAnswers] = useState({});
+  const [revealErrors, setRevealErrors] = useState({});
+
+  async function toggleAnswerReveal(question) {
+    const key = String(question.id);
+    if (revealedAnswers[key]) {
+      setRevealedAnswers((current) => { const next = { ...current }; delete next[key]; return next; });
+      setRevealErrors((current) => { const next = { ...current }; delete next[key]; return next; });
+      return;
+    }
+    setRevealingAnswers((current) => ({ ...current, [key]: true }));
+    setRevealErrors((current) => { const next = { ...current }; delete next[key]; return next; });
+    try {
+      const result = await onRevealAnswer(question.id);
+      setRevealedAnswers((current) => ({ ...current, [key]: result }));
+    } catch (error) {
+      setRevealErrors((current) => ({ ...current, [key]: error.message || "Could not load the verified answer." }));
+    } finally {
+      setRevealingAnswers((current) => { const next = { ...current }; delete next[key]; return next; });
+    }
+  }
   const topic = topicRows.find((item) => String(item.id) === String(selectedTopicId));
   const topicFrequency = frequency?.topics?.find(
     (item) => String(item.topic_id) === String(selectedTopicId),
   );
+  const frequencyOrderedTopics = useMemo(() => {
+    const rank = new Map(topicRows.map((row, index) => [String(row.id), index]));
+    const counts = new Map((frequency?.topics || []).map((row) => [String(row.topic_id), row]));
+    return [...topicRows].sort((left, right) => {
+      const leftFrequency = counts.get(String(left.id));
+      const rightFrequency = counts.get(String(right.id));
+      const leftAvailable = Boolean(leftFrequency?.frequency_available && leftFrequency?.papers_with_topic != null);
+      const rightAvailable = Boolean(rightFrequency?.frequency_available && rightFrequency?.papers_with_topic != null);
+      if (leftAvailable !== rightAvailable) return leftAvailable ? -1 : 1;
+      if (leftAvailable && rightAvailable && leftFrequency.papers_with_topic !== rightFrequency.papers_with_topic) {
+        return rightFrequency.papers_with_topic - leftFrequency.papers_with_topic;
+      }
+      return rank.get(String(left.id)) - rank.get(String(right.id));
+    });
+  }, [topicRows, frequency]);
   const years = useMemo(
     () => [...new Set(questions.map((question) => String(question.exam_year)))].sort((a, b) => b.localeCompare(a)),
     [questions],
@@ -42,7 +81,7 @@ export function PapersPage({
   }, [questions, questionSearch, yearFilter]);
 
   return (
-    <div className="page-stack pyq-page">
+    <div className="page-stack pyq-page nook-page-rebuild" data-workspace="pyqs">
       <header className="pyq-page-heading">
         <div>
           <span className="eyebrow">PRACTICE & REVISION</span>
@@ -69,10 +108,21 @@ export function PapersPage({
           </Select>
         </label>
         <label className="pyq-picker-field">
+          <span>Topic order</span>
+          <Select value={topicOrder} onChange={(event) => setTopicOrder(event.target.value)}>
+            <option value="syllabus">Official syllabus order</option>
+            <option value="frequency">Verified frequency first</option>
+          </Select>
+        </label>
+        <label className="pyq-picker-field">
           <span>Topic</span>
           <Select value={selectedTopicId || ""} onChange={(event) => setSelectedTopicId(event.target.value)} disabled={!syllabus?.units?.length}>
             <option value="">{syllabus?.units?.length ? "Choose a topic" : "Choose a subject first"}</option>
-            {(syllabus?.units || []).map((unit) => (
+            {topicOrder === "frequency" ? frequencyOrderedTopics.map((item) => {
+              const row = frequency?.topics?.find((entry) => String(entry.topic_id) === String(item.id));
+              const verified = Boolean(row?.frequency_available && row?.papers_with_topic != null);
+              return <option key={item.id} value={item.id}>{verified ? `${row.papers_with_topic} verified paper appearances · ` : "No verified frequency · "}Unit ${item.unitNumber} · ${item.code} · ${item.name}</option>;
+            }) : (syllabus?.units || []).map((unit) => (
               <optgroup key={unit.id} label={`Unit ${unit.number} · ${unit.title}`}>
                 {(unit.topics || []).map((item) => <option key={item.id} value={item.id}>{item.code} · {item.name}</option>)}
               </optgroup>
@@ -89,7 +139,7 @@ export function PapersPage({
               <h3>{topic.name}</h3>
               <p>{topic.unit_title || syllabus?.units?.find((unit) => unit.topics?.some((item) => String(item.id) === String(topic.id)))?.title || syllabus?.name || "Syllabus topic"}</p>
             </div>
-            <div className="pyq-topic-stat"><b>{topicFrequency?.papers_with_topic ?? visibleQuestions.length}</b><span>papers with this topic</span></div>
+            <div className="pyq-topic-stat"><b>{topicFrequency?.frequency_available && topicFrequency?.papers_with_topic != null ? topicFrequency.papers_with_topic : "—"}</b><span>{topicFrequency?.frequency_available ? "verified paper appearances" : "frequency unavailable"}</span></div>
           </section>
 
           <section className="pyq-question-panel panel" aria-label="Questions">
@@ -132,6 +182,26 @@ export function PapersPage({
                       <MathContent as="div" className="pyq-question-text">{question.question_text}</MathContent>
                       {question.options?.length > 0 && (
                         <ol className="pyq-options" type="A">{question.options.map((option) => <li key={option.key}><b>{option.key}.</b> <MathContent>{option.text}</MathContent></li>)}</ol>
+                      )}
+                      <div className="pyq-answer-actions">
+                        <button
+                          type="button"
+                          className="btn btn-quiet pyq-reveal-answer-button"
+                          onClick={() => toggleAnswerReveal(question)}
+                          disabled={Boolean(revealingAnswers[String(question.id)]) || typeof onRevealAnswer !== "function"}
+                          aria-expanded={Boolean(revealedAnswers[String(question.id)])}
+                        >
+                          {revealingAnswers[String(question.id)] ? "Loading verified answer…" : revealedAnswers[String(question.id)] ? "Hide answer / solution" : "Reveal verified answer / solution"}
+                        </button>
+                        {revealErrors[String(question.id)] && <p className="pyq-reveal-error" role="alert">{revealErrors[String(question.id)]}</p>}
+                      </div>
+                      {revealedAnswers[String(question.id)] && (
+                        <section className="pyq-revealed-answer" aria-label={`Verified answer for question ${question.question_no}`}>
+                          {revealedAnswers[String(question.id)].answer_text && <div><h4>Verified answer</h4><MathContent as="div">{revealedAnswers[String(question.id)].answer_text}</MathContent></div>}
+                          {revealedAnswers[String(question.id)].correct_option_keys?.length > 0 && <p><b>Correct option{revealedAnswers[String(question.id)].correct_option_keys.length > 1 ? "s" : ""}:</b> {revealedAnswers[String(question.id)].correct_option_keys.join(", ")}</p>}
+                          {revealedAnswers[String(question.id)].solution_text && <div><h4>Verified solution</h4><MathContent as="div">{revealedAnswers[String(question.id)].solution_text}</MathContent></div>}
+                          {!revealedAnswers[String(question.id)].answer_verified && !revealedAnswers[String(question.id)].solution_verified && <p className="muted">No verified answer or solution is available for this question yet.</p>}
+                        </section>
                       )}
                       {question.matrix_data && (
                         <div className="question-matrix-wrap"><table className="question-matrix"><tbody>{question.matrix_data.map((row, rowIndex) => <tr key={rowIndex}>{row.map((cell, colIndex) => <td key={colIndex}><MathContent>{cell}</MathContent></td>)}</tr>)}</tbody></table></div>

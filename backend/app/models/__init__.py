@@ -44,3 +44,10 @@ from app.models.auth_identity import AuthIdentity
 
 from app.models.rate_limit_bucket import RateLimitBucket
 from app.models.blocked_email_domain import BlockedEmailDomain
+
+from app.models.college_admin_grant import CollegeAdminGrant
+from app.models.practice_attempt import PracticeAttempt
+from app.models.quiz_attempt import QuizAttempt, QuizAttemptQuestion
+
+from app.models.revision_schedule import RevisionSchedule
+from app.models.classroom_assessment import ClassroomAssessment

@@ -1,0 +1,31 @@
+/* Compact mobile subject switching; desktop keeps the full persistent course rail. */
+.syllabus-mobile-subject-picker { display: none; }
+@media (max-width: 760px) {
+  .subject-list-panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+    border-radius: 14px;
+  }
+  .subject-list-heading { padding: 2px 2px 10px; }
+  .subject-list-heading h2 { font-size: 13px; }
+  .subject-list-heading p { display: none; }
+  .syllabus-mobile-subject-picker { display: grid; gap: 5px; padding: 0; }
+  .syllabus-mobile-subject-picker > span {
+    color: var(--text2); font-size: 9px; font-weight: 800;
+    letter-spacing: .08em; text-transform: uppercase;
+  }
+  .syllabus-mobile-subject-picker select {
+    width: 100%; min-width: 0; height: 42px; padding: 0 34px 0 11px;
+    border: 1px solid var(--line); border-radius: 10px;
+    color: var(--text); background: var(--bg); font: 600 12px var(--font-sans);
+  }
+  .syllabus-mobile-subject-picker select:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+  .syllabus-subject-search, .subject-list-items, .subject-list-more { display: none !important; }
+}
+@media (max-width: 540px) {
+  .subject-page-grid { gap: 11px; }
+  .subject-list-panel { padding: 10px 11px; }
+  .subject-list-heading { padding-bottom: 7px; }
+  .syllabus-mobile-subject-picker select { height: 40px; font-size: 11px; }
+}

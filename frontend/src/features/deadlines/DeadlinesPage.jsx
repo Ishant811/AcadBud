@@ -149,7 +149,7 @@ export function DeadlinesPage({
     ? deadlines.filter((item) => item.due_date === selectedDate)
     : [];
   return (
-    <div className="page-stack deadlines-page after-dark-dashboard">
+    <div className="page-stack deadlines-page after-dark-dashboard nook-page-rebuild" data-workspace="deadlines">
       <div className="deadline-page-heading">
         <div>
           <p className="deadline-today-label">{new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</p>

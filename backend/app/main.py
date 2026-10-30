@@ -16,6 +16,7 @@ from app.routers import (
     auth,
     beta,
     announcements,
+    audit_logs,
     admin_scopes,
     ai,
     pdf_imports,
@@ -33,6 +34,9 @@ from app.routers import (
     topics,
     units,
     syllabus_versions,
+    quizzes,
+    revision,
+    classroom,
 )
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -80,6 +84,7 @@ app.include_router(me.router)
 app.include_router(onboarding.router)
 app.include_router(onboarding.admin_router)
 app.include_router(announcements.router)
+app.include_router(audit_logs.router)
 app.include_router(admin_scopes.router)
 app.include_router(notifications.router)
 app.include_router(subjects.router)
@@ -97,6 +102,9 @@ app.include_router(dashboard.router)
 app.include_router(questions.router)
 app.include_router(images.router)
 app.include_router(learning_tools.router)
+app.include_router(quizzes.router)
+app.include_router(revision.router)
+app.include_router(classroom.router)
 
 if not SUPABASE_STORAGE_CONFIGURED:
     # Persistent only on local/dev hosts with a durable filesystem. Cloud uploads

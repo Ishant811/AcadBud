@@ -5,6 +5,9 @@ export function createAdminApi(api) {
     listColleges: () => api("/admin/colleges"),
     createCollege: (body) => api("/admin/colleges", json("POST", body)),
     listCohorts: () => api("/admin/cohorts"),
+    listCollegeAdminCohorts: (collegeId) => api(`/admin/college-admin/colleges/${collegeId}/cohorts`),
+    listCollegePublishedSyllabusVersions: (collegeId) => api(`/admin/colleges/${collegeId}/published-syllabus-versions`),
+    getCollegeCohortSyllabusSelection: (cohortId) => api(`/admin/college-admin/cohorts/${cohortId}/syllabus-selection`),
     createCohort: (body) => api("/admin/cohorts", json("POST", body)),
     listSubjects: () => api("/subjects"),
     getSubjectSyllabus: (subjectId) => api(`/subjects/${subjectId}/syllabus`),
@@ -71,8 +74,24 @@ export function createAdminApi(api) {
       api(`/admin/syllabus-versions/${versionId}/publish`, {
         method: "POST",
       }),
+    setSyllabusPublicVisibility: (versionId, isPublic) =>
+      api(`/admin/syllabus-versions/${versionId}/public-visibility`, json("PUT", { is_public: isPublic })),
     assignSyllabusVersion: (cohortId, body) =>
       api(`/admin/cohorts/${cohortId}/syllabus-selection`, json("PUT", body)),
+    listAuditEvents: (filters = {}) => {
+      const params = new URLSearchParams();
+      Object.entries(filters).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && String(value).trim() !== "") params.set(key, String(value));
+      });
+      return api(`/admin/audit-events${params.size ? `?${params.toString()}` : ""}`);
+    },
+    listCollegeAuditEvents: (collegeId, filters = {}) => {
+      const params = new URLSearchParams();
+      Object.entries(filters).forEach(([key, value]) => {
+        if (value !== undefined && value !== null && String(value).trim() !== "") params.set(key, String(value));
+      });
+      return api(`/admin/college-admin/colleges/${collegeId}/audit-events${params.size ? `?${params.toString()}` : ""}`);
+    },
     listQuestionContributors: () => api("/questions/contributors"),
     addQuestionContributor: (email) =>
       api("/questions/contributors", json("POST", { email })),

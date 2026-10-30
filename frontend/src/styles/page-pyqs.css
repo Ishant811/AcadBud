@@ -342,3 +342,40 @@
 }
 @media (max-width: 360px) {
 }
+
+
+.pyq-answer-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+.pyq-reveal-answer-button {
+  min-height: 34px;
+  border-radius: 999px;
+  font-size: 11px;
+}
+.pyq-reveal-error {
+  margin: 0;
+  color: var(--danger, #a33d2e);
+  font-size: 11px;
+}
+.pyq-revealed-answer {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface-soft, var(--surface));
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.65;
+}
+.pyq-revealed-answer h4 {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 750;
+}
+.pyq-revealed-answer p { margin: 0; }

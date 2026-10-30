@@ -10,15 +10,15 @@ if "bcrypt" not in sys.modules and importlib.util.find_spec("bcrypt") is None:
     sys.modules["bcrypt"] = types.SimpleNamespace()
 
 from app.core.database import Base
-from app.models import ClassMembership, College, Cohort, PlatformAdmin, Program, Subject, Unit, Topic, User
+from app.models import ClassMembership, College, CollegeAdminGrant, Cohort, FacultyAssignment, PlatformAdmin, Program, Subject, Unit, Topic, User
 from app.routers.syllabus_versions import (
     add_canonical_subject_structure, add_version_subject, add_version_unit, add_version_topic,
     create_syllabus_version, get_my_selected_syllabus, list_all_versions_for_admin,
-    publish_syllabus_version, select_syllabus_for_cohort, sync_canonical_subject_structure,
+    publish_syllabus_version, select_syllabus_for_cohort, sync_canonical_subject_structure, list_published_versions, update_syllabus_public_visibility,
     update_topic_override,
 )
 from app.schemas.syllabus_version import (
-    SyllabusSelectionCreate, SyllabusVersionCreate, TopicOverrideUpdate,
+    SyllabusSelectionCreate, SyllabusVersionCreate, TopicOverrideUpdate, SyllabusVisibilityUpdate,
     VersionSubjectCreate, VersionTopicCreate, VersionUnitCreate,
 )
 
@@ -67,6 +67,17 @@ class SyllabusVersionApiTests(unittest.TestCase):
         published = publish_syllabus_version(version.id, self.admin, self.db)
         return published, version_subject, version_unit
 
+    def test_published_syllabus_is_not_public_until_explicitly_designated(self):
+        version, _, _ = self.build_published_version()
+        self.assertFalse(version.is_public)
+        self.assertFalse(any(item.id == version.id for item in list_published_versions(self.db)))
+        visible = update_syllabus_public_visibility(version.id, SyllabusVisibilityUpdate(is_public=True), self.admin, self.db)
+        self.assertTrue(visible.is_public)
+        self.assertTrue(any(item.id == version.id for item in list_published_versions(self.db)))
+        restricted = update_syllabus_public_visibility(version.id, SyllabusVisibilityUpdate(is_public=False), self.admin, self.db)
+        self.assertFalse(restricted.is_public)
+        self.assertFalse(any(item.id == version.id for item in list_published_versions(self.db)))
+
     def test_cannot_publish_empty_version(self):
         version = create_syllabus_version(SyllabusVersionCreate(code="EMPTY-2026", title="Empty draft", academic_year="2026-2027"), self.admin, self.db)
         with self.assertRaises(HTTPException) as error:
@@ -85,6 +96,21 @@ class SyllabusVersionApiTests(unittest.TestCase):
         again = sync_canonical_subject_structure(draft.id, self.subject.id, self.admin, self.db)
         self.assertEqual(again["units_added"], 0)
         self.assertEqual(again["topics_added"], 0)
+
+    def test_college_admin_can_select_published_version_only_in_granted_college(self):
+        version, _, _ = self.build_published_version()
+        college_admin = User(email="college-admin@syllabus.test", password_hash="x", college_id=self.college.id)
+        other_college = College(name="Other College", slug="other-college")
+        self.db.add_all([college_admin, other_college]); self.db.flush()
+        other_cohort = Cohort(college_id=other_college.id, branch="ECE", admission_year=2026)
+        self.db.add(other_cohort); self.db.flush()
+        self.db.add(CollegeAdminGrant(user_id=college_admin.id, college_id=self.college.id, granted_by_user_id=self.admin.id))
+        self.db.commit()
+        selected = select_syllabus_for_cohort(self.cohort.id, SyllabusSelectionCreate(syllabus_version_id=version.id), college_admin, self.db)
+        self.assertTrue(selected["is_active"])
+        with self.assertRaises(HTTPException) as error:
+            select_syllabus_for_cohort(other_cohort.id, SyllabusSelectionCreate(syllabus_version_id=version.id), college_admin, self.db)
+        self.assertEqual(error.exception.status_code, 403)
 
     def test_version_selection_and_read_apply_college_topic_override(self):
         version, _, version_unit = self.build_published_version()
@@ -107,6 +133,39 @@ class SyllabusVersionApiTests(unittest.TestCase):
         with self.assertRaises(HTTPException) as error:
             get_my_selected_syllabus(self.cohort.id, stranger, self.db)
         self.assertEqual(error.exception.status_code, 404)
+
+    def test_explicit_active_membership_or_faculty_assignment_authorizes_syllabus_without_legacy_college_id(self):
+        version, _, _ = self.build_published_version()
+        select_syllabus_for_cohort(self.cohort.id, SyllabusSelectionCreate(syllabus_version_id=version.id), self.admin, self.db)
+
+        student_without_legacy_college = User(
+            email="student-no-college@syllabus.test", password_hash="x", college_id=None,
+        )
+        faculty_without_legacy_college = User(
+            email="faculty-no-college@syllabus.test", password_hash="x", college_id=None,
+        )
+        self.db.add_all([student_without_legacy_college, faculty_without_legacy_college])
+        self.db.flush()
+        self.db.add(ClassMembership(
+            user_id=student_without_legacy_college.id,
+            cohort_id=self.cohort.id,
+            role="student",
+            is_active=True,
+        ))
+        self.db.add(FacultyAssignment(
+            user_id=faculty_without_legacy_college.id,
+            cohort_id=self.cohort.id,
+            subject_id=self.subject.id,
+            is_active=True,
+        ))
+        self.db.commit()
+
+        student_tree = get_my_selected_syllabus(self.cohort.id, student_without_legacy_college, self.db)
+        faculty_tree = get_my_selected_syllabus(self.cohort.id, faculty_without_legacy_college, self.db)
+        self.assertEqual(student_tree["cohort_id"], self.cohort.id)
+        self.assertEqual(faculty_tree["cohort_id"], self.cohort.id)
+        self.assertEqual(student_tree["subjects"][0]["id"], self.subject.id)
+        self.assertEqual(faculty_tree["subjects"][0]["id"], self.subject.id)
 
     def test_only_published_versions_can_be_selected(self):
         draft = create_syllabus_version(SyllabusVersionCreate(code="DRAFT-2026", title="Draft", academic_year="2026-2027"), self.admin, self.db)

@@ -1,33 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { BookOpen, Download, FileSpreadsheet, Plus, RefreshCw, Trash2, Upload } from "lucide-react";
 import Select from "@/components/ui/Select.jsx";
+import { CURRICULUM_CSV_HEADERS, parseCsvRows, validateCurriculumCsvRows } from "@/lib/csv.js";
 
 const EMPTY_SUBJECT = { program_id: "", code: "", name: "", type: "theory" };
-const CSV_HEADERS = ["college", "branch", "year", "semester", "subject_code", "subject_name", "subject_type", "unit_number", "unit_title", "topic_code", "topic_name"];
-
 function csvCell(value) {
   const text = String(value ?? "");
   return /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-}
-
-function parseCsv(text) {
-  const rows = [];
-  let row = [];
-  let cell = "";
-  let quoted = false;
-  for (let i = 0; i < text.length; i += 1) {
-    const ch = text[i];
-    if (quoted) {
-      if (ch === '"' && text[i + 1] === '"') { cell += '"'; i += 1; }
-      else if (ch === '"') quoted = false;
-      else cell += ch;
-    } else if (ch === '"') quoted = true;
-    else if (ch === ",") { row.push(cell); cell = ""; }
-    else if (ch === "\n") { row.push(cell.replace(/\r$/, "")); rows.push(row); row = []; cell = ""; }
-    else cell += ch;
-  }
-  if (cell.length || row.length) { row.push(cell.replace(/\r$/, "")); rows.push(row); }
-  return rows.filter((values) => values.some((value) => String(value).trim() !== ""));
 }
 
 function downloadCsv(filename, rows) {
@@ -202,14 +181,14 @@ export function CurriculumCatalogueManager({ adminApi, initialSubjects = [], onC
     await runAction(() => adminApi.deleteTopic(topic.id), "Topic deleted.", async () => setSyllabus(await adminApi.getSubjectSyllabus(selectedSubject.id)));
   }
 
-  function downloadTemplate() { downloadCsv("acadbud-curriculum-template.csv", [CSV_HEADERS]); }
+  function downloadTemplate() { downloadCsv("acadbud-curriculum-template.csv", [CURRICULUM_CSV_HEADERS]); }
 
   async function exportCatalogue() {
     setBusy(true); setError(""); setMessage("");
     try {
       const allSubjects = await adminApi.listSubjects();
       const allPrograms = await adminApi.listPrograms();
-      const rows = [CSV_HEADERS];
+      const rows = [CURRICULUM_CSV_HEADERS];
       for (const subject of allSubjects) {
         const program = allPrograms.find((item) => String(item.id) === String(subject.program_id));
         if (!program) continue;
@@ -228,16 +207,13 @@ export function CurriculumCatalogueManager({ adminApi, initialSubjects = [], onC
     setError(""); setMessage(""); setImportFile(null); setImportPreview([]); setImportRowCount(0);
     if (!file) return;
     if (!file.name.toLowerCase().endsWith(".csv")) { setError("Choose a .csv file."); return; }
+    if (file.size > 10 * 1024 * 1024) { setError("Choose a CSV file smaller than 10 MB."); return; }
     try {
-      const parsed = parseCsv(await file.text());
-      const headers = (parsed[0] || []).map((value) => value.trim().replace(/^\uFEFF/, ""));
-      const missing = CSV_HEADERS.filter((header) => !headers.includes(header));
-      if (missing.length) { setError(`CSV is missing required columns: ${missing.join(", ")}`); return; }
-      const rows = parsed.slice(1).map((values) => Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""])));
-      if (!rows.length) { setError("The CSV has no data rows."); return; }
-      if (rows.length > 5000) { setError("Import at most 5,000 curriculum rows at a time."); return; }
+      const parsed = parseCsvRows(await file.text());
+      const { headers, dataRows } = validateCurriculumCsvRows(parsed);
+      const rows = dataRows.map((values) => Object.fromEntries(headers.map((header, index) => [header, values[index] ?? ""])));
       setImportFile(file); setImportPreview(rows.slice(0, 8)); setImportRowCount(rows.length);
-    } catch { setError("Could not read this CSV file."); }
+    } catch (e) { setError(e.message || "Could not read this CSV file."); }
   }
 
   async function importCatalogue() {
@@ -266,7 +242,7 @@ export function CurriculumCatalogueManager({ adminApi, initialSubjects = [], onC
         <div><h4><FileSpreadsheet size={17} /> Bulk import & export</h4><p className="muted">Use one row per topic. Imports create missing records only; mismatches are rejected as a single transaction.</p></div>
         <div className="button-row curriculum-tool-buttons"><button className="btn btn-quiet" type="button" onClick={downloadTemplate}><Download size={15} /> Download template</button><button className="btn btn-quiet" type="button" onClick={exportCatalogue} disabled={busy}><Download size={15} /> Export catalogue</button></div>
         <label className="field-label curriculum-file-field">Import curriculum CSV<input type="file" accept=".csv,text/csv" onChange={(event) => chooseImport(event.target.files?.[0])} disabled={busy} /></label>
-        {importFile && <div className="curriculum-import-preview"><div><b>{importFile.name}</b><span>{importRowCount} row(s) · previewing first {importPreview.length}</span></div><div className="curriculum-preview-table-wrap"><table><thead><tr>{CSV_HEADERS.map((header) => <th key={header}>{header.replaceAll("_", " ")}</th>)}</tr></thead><tbody>{importPreview.map((row, index) => <tr key={`${row.topic_code}-${index}`}>{CSV_HEADERS.map((header) => <td key={header}>{row[header]}</td>)}</tr>)}</tbody></table></div><button className="btn btn-primary" type="button" disabled={busy} onClick={importCatalogue}><Upload size={15} /> {busy ? "Importing…" : `Confirm import (${importRowCount})`}</button><button className="btn btn-quiet" type="button" onClick={() => { setImportFile(null); setImportPreview([]); }}>Cancel</button></div>}
+        {importFile && <div className="curriculum-import-preview"><div><b>{importFile.name}</b><span>{importRowCount} row(s) · previewing first {importPreview.length}</span></div><div className="curriculum-preview-table-wrap"><table><thead><tr>{CURRICULUM_CSV_HEADERS.map((header) => <th key={header}>{header.replaceAll("_", " ")}</th>)}</tr></thead><tbody>{importPreview.map((row, index) => <tr key={`${row.topic_code}-${index}`}>{CURRICULUM_CSV_HEADERS.map((header) => <td key={header}>{row[header]}</td>)}</tr>)}</tbody></table></div><button className="btn btn-primary" type="button" disabled={busy} onClick={importCatalogue}><Upload size={15} /> {busy ? "Importing…" : `Confirm import (${importRowCount})`}</button><button className="btn btn-quiet" type="button" onClick={() => { setImportFile(null); setImportPreview([]); }}>Cancel</button></div>}
       </div>
 
       <div className="curriculum-editor-grid">

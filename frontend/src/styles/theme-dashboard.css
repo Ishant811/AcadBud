@@ -712,3 +712,191 @@
     grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
   }
 }
+
+/* Study Nook dashboard — page-specific refinements for the approved warm theme. */
+.after-dark-dashboard { gap: 22px; }
+.after-dark-dashboard .ad-dashboard-heading p { color: var(--text2); }
+.after-dark-dashboard .ad-dashboard-heading h1 {
+  max-width: 760px;
+  font-family: var(--font-display);
+  font-size: clamp(27px, 3vw, 38px);
+  font-weight: 700;
+  letter-spacing: -0.045em;
+  line-height: 1.12;
+}
+.after-dark-dashboard .ad-welcome {
+  grid-template-columns: minmax(0, 1fr) minmax(210px, 0.42fr);
+  gap: 26px;
+  border-radius: 24px;
+  border-color: var(--line);
+  background: var(--surface);
+  box-shadow: 0 4px 16px rgba(67, 49, 31, 0.035);
+}
+.after-dark-dashboard .ad-welcome::after { display: none; }
+.after-dark-dashboard .ad-welcome h2 {
+  max-width: 560px;
+  font-size: clamp(28px, 3vw, 40px);
+  line-height: 1.12;
+  letter-spacing: -0.045em;
+}
+.after-dark-dashboard .ad-welcome-description { color: var(--text2); }
+.after-dark-dashboard .ad-deadline-countdown {
+  min-width: 0;
+  align-self: stretch;
+  justify-content: center;
+  padding: 22px;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  background: var(--bg);
+  color: var(--text);
+}
+.after-dark-dashboard .ad-hero-progress { width: 100%; display: grid; gap: 9px; }
+.after-dark-dashboard .ad-hero-progress-label {
+  color: var(--text2);
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: .1em;
+}
+.after-dark-dashboard .ad-hero-progress strong {
+  font-family: var(--font-display);
+  font-size: clamp(38px, 4vw, 54px);
+  font-weight: 700;
+  letter-spacing: -.05em;
+  line-height: 1;
+}
+.after-dark-dashboard .ad-hero-progress-track,
+.after-dark-dashboard .ad-syllabus-progress-track {
+  height: 7px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--surface2);
+}
+.after-dark-dashboard .ad-hero-progress-track span,
+.after-dark-dashboard .ad-syllabus-progress-track span {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.after-dark-dashboard .ad-hero-deadline-note {
+  margin-top: 4px;
+  color: var(--text2);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.after-dark-dashboard .ad-access-notice,
+.after-dark-dashboard .ad-panel,
+.after-dark-dashboard .ad-pyq-section,
+.after-dark-dashboard .ad-announcements-panel {
+  border-radius: 18px;
+  border-color: var(--line);
+  background: var(--surface);
+  box-shadow: 0 2px 8px rgba(67, 49, 31, 0.025);
+}
+.after-dark-dashboard .ad-stats-grid { gap: 12px; }
+.after-dark-dashboard .ad-stats-grid .stat-card {
+  border-radius: 16px;
+  padding: 17px;
+  box-shadow: none;
+}
+.after-dark-dashboard .ad-stats-grid .stat-icon { border-radius: 12px; }
+.after-dark-dashboard .ad-panel,
+.after-dark-dashboard .ad-pyq-section,
+.after-dark-dashboard .ad-announcements-panel { padding: 21px; }
+.after-dark-dashboard .ad-deadline-card,
+.after-dark-dashboard .ad-session-card,
+.after-dark-dashboard .ad-syllabus-progress-card,
+.after-dark-dashboard .ad-pyq-card {
+  border-radius: 14px;
+  border-color: var(--line);
+  background: var(--surface);
+}
+.after-dark-dashboard .ad-syllabus-progress-card:hover,
+.after-dark-dashboard .ad-pyq-card:hover { background: var(--bg); }
+.after-dark-dashboard .ad-announcements-panel { display: grid; gap: 16px; }
+.after-dark-dashboard .ad-announcements-panel .ad-section-heading { align-items: center; }
+.after-dark-dashboard .ad-announcement-list { display: grid; gap: 0; }
+.after-dark-dashboard .ad-announcement-item {
+  display: grid;
+  grid-template-columns: 9px minmax(0, 1fr);
+  gap: 13px;
+  padding: 15px 0;
+  border-top: 1px solid var(--line);
+}
+.after-dark-dashboard .ad-announcement-mark {
+  width: 7px;
+  height: 7px;
+  margin-top: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+.after-dark-dashboard .ad-announcement-item h3 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+.after-dark-dashboard .ad-announcement-item p {
+  margin: 5px 0 7px;
+  color: var(--text2);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.after-dark-dashboard .ad-announcement-item span:last-child {
+  color: var(--text2);
+  font-size: 11px;
+}
+.after-dark-dashboard .ad-announcements-empty,
+.after-dark-dashboard .ad-announcements-status {
+  margin: 0;
+  padding: 16px;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text2);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.after-dark-dashboard .ad-announcements-empty p { margin: 0 0 4px; color: var(--text); font-weight: 650; }
+.after-dark-dashboard .ad-text-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.after-dark-dashboard .ad-text-link:hover { background: var(--bg); }
+.after-dark-dashboard .ad-text-link:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+.after-dark-dashboard .ad-quick-actions { gap: 10px; }
+.after-dark-dashboard .ad-quick-actions button {
+  border-radius: 13px;
+  border-color: var(--line);
+  background: var(--surface);
+}
+.after-dark-dashboard .ad-quick-actions button:hover { background: var(--bg); }
+@media (max-width: 760px) {
+  .after-dark-dashboard { gap: 17px; }
+  .after-dark-dashboard .ad-welcome { grid-template-columns: minmax(0, 1fr); padding: 21px; }
+  .after-dark-dashboard .ad-welcome h2 { font-size: clamp(27px, 7vw, 34px); }
+  .after-dark-dashboard .ad-deadline-countdown { padding: 17px; }
+  .after-dark-dashboard .ad-hero-progress strong { font-size: 38px; }
+  .after-dark-dashboard .ad-stats-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .after-dark-dashboard .ad-action-grid { grid-template-columns: minmax(0, 1fr); }
+  .after-dark-dashboard .ad-panel,
+  .after-dark-dashboard .ad-pyq-section,
+  .after-dark-dashboard .ad-announcements-panel { padding: 17px; }
+  .after-dark-dashboard .ad-section-heading { align-items: flex-start; }
+}
+@media (max-width: 380px) {
+  .after-dark-dashboard .ad-stats-grid .stat-card { grid-template-columns: 32px minmax(0, 1fr); padding: 12px; gap: 5px 8px; }
+  .after-dark-dashboard .ad-stats-grid .stat-icon { width: 32px; height: 32px; }
+  .after-dark-dashboard .ad-stats-grid .stat-value { font-size: 23px; }
+  .after-dark-dashboard .ad-quick-actions { grid-template-columns: minmax(0, 1fr); }
+}

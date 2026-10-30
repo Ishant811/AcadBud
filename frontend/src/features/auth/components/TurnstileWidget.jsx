@@ -5,7 +5,7 @@ const SCRIPT_ID = "acadbud-turnstile-script";
 const SCRIPT_URL = "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
 
 /** Reusable Cloudflare Turnstile widget; token verification always happens server-side. */
-export function TurnstileWidget({ action, onToken, siteKey = TURNSTILE_SITE_KEY, required = TURNSTILE_REQUIRED }) {
+export function TurnstileWidget({ action, onToken, siteKey = TURNSTILE_SITE_KEY, required = TURNSTILE_REQUIRED, resetKey = 0 }) {
   const containerRef = useRef(null);
   const widgetIdRef = useRef(null);
   const onTokenRef = useRef(onToken);
@@ -51,7 +51,7 @@ export function TurnstileWidget({ action, onToken, siteKey = TURNSTILE_SITE_KEY,
       }
       widgetIdRef.current = null;
     };
-  }, [action, siteKey]);
+  }, [action, siteKey, resetKey]);
 
   if (!siteKey) {
     return required ? <p className="form-hint" role="alert">Bot protection is required but VITE_TURNSTILE_SITE_KEY is not configured.</p> : null;

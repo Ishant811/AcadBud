@@ -8,6 +8,9 @@ class User(Base):
 
     id: Mapped[int] = mapped_column(primary_key=True)
     email: Mapped[str] = mapped_column(String(255), unique=True)
+    # Public display name collected during signup. This is never an authorization
+    # source and remains nullable for existing/legacy accounts.
+    full_name: Mapped[str | None] = mapped_column(String(120), nullable=True)
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
     # Legacy display field retained during migration. Authorization uses
     # ClassMembership, FacultyAssignment and PlatformAdmin records instead.

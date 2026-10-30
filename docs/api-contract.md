@@ -329,3 +329,12 @@ Platform-admin-only queue for reviewing imports across accounts. The response in
 
 ### POST /imports/pdf/{job_id}/review
 Platform-admin-only. Each request records one or more decisions. Rejected candidates are marked rejected; accepted candidates require a reviewed `topic_id`, `exam_year`, supported `exam_type`, `question_no`, `question_text`, `marks`, and category. `practice` candidates require a college; official `pyq` candidates cannot be assigned one. The server validates all decisions before inserting questions, records an audit event, and keeps the job in `needs_review` until every candidate has a decision. Generated content is never imported automatically.
+
+## Audit and activity history
+
+The existing `audit_events` ledger is exposed through two read-only endpoints:
+
+- `GET /admin/audit-events` — requires an explicit platform-admin grant; supports `q`, `action` (substring), `resource_type`, `actor_user_id`, optional `college_id`, `from_date`, `to_date`, `limit` (1–100) and `offset`.
+- `GET /admin/college-admin/colleges/{college_id}/audit-events` — requires a grant to the exact college or platform-admin access. The path pins the college scope and cannot be widened by query parameters. It supports the same filters except `college_id`.
+
+Both endpoints return `{ items, total, limit, offset }` with newest events first. `from_date` and `to_date` are inclusive UTC calendar-date filters. Credential-like keys in stored event metadata are redacted at read time, and overly large metadata is omitted. The endpoints do not allow audit-event creation, update or deletion. See [`audit-activity.md`](audit-activity.md) for implementation scope, privacy and deployment notes.

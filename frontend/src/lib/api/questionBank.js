@@ -8,6 +8,8 @@ export function createQuestionBankApi(api) {
     uploadImage: (body) => api("/images", { method: "POST", body }),
     createQuestion: (body) => api("/questions", json("POST", body)),
     updateQuestion: (id, body) => api(`/questions/${id}`, json("PATCH", body)),
+    updateQuestionVerification: (id, body) => api(`/questions/${id}/verification`, json("PATCH", body)),
+    updateQuestionFrequencyVerification: (id, body) => api(`/questions/${id}/frequency-verification`, json("PATCH", body)),
     deleteQuestion: (id) => api(`/questions/${id}`, { method: "DELETE" }),
     importCsv: (body) => api("/questions/import-csv", { method: "POST", body }),
   };
