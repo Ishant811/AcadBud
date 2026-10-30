@@ -68,7 +68,15 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="AcadBud", lifespan=lifespan)
+DOCS_ENABLED = config.APP_ENV != "production"
+
+app = FastAPI(
+    title="AcadBud",
+    lifespan=lifespan,
+    docs_url="/docs" if DOCS_ENABLED else None,
+    redoc_url="/redoc" if DOCS_ENABLED else None,
+    openapi_url="/openapi.json" if DOCS_ENABLED else None,
+)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
