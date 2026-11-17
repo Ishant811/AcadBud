@@ -69,3 +69,28 @@ test("practice history API encodes scope, pagination and outcome filters", async
   assert.equal(captured[0], "/practice-attempts?limit=20&offset=40&subject_id=7&topic_id=12&category=pyq&outcome=needs_review");
   assert.equal(captured[1], "/practice-attempts/summary?days=14");
 });
+
+test("flashcard updates and reviews use the owner-scoped API contract", async () => {
+  const requests = [];
+  const workspaceApi = createWorkspaceApi(async (path, options = {}) => {
+    requests.push({ path, options });
+    return { ok: true };
+  });
+
+  await workspaceApi.flashcards.update(17, { front: "New prompt", back: "New answer" });
+  await workspaceApi.flashcards.review(17, "got_it", "96fcab44-19b8-4aeb-82a7-f3e2547fe1f7");
+
+  assert.deepEqual(requests, [
+    {
+      path: "/flashcards/17",
+      options: { method: "PATCH", body: JSON.stringify({ front: "New prompt", back: "New answer" }) },
+    },
+    {
+      path: "/flashcards/17/review",
+      options: {
+        method: "POST",
+        body: JSON.stringify({ rating: "got_it", request_id: "96fcab44-19b8-4aeb-82a7-f3e2547fe1f7" }),
+      },
+    },
+  ]);
+});

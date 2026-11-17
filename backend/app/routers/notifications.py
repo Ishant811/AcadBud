@@ -8,6 +8,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models import Notification, User
 from app.schemas.notification import NotificationOut
+from app.services.preferences import inbox_visibility
 
 router = APIRouter(prefix="/notifications", tags=["Notifications"])
 
@@ -20,7 +21,7 @@ def list_my_notifications(
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
 ):
-    query = select(Notification).where(Notification.user_id == user.id)
+    query = select(Notification).where(Notification.user_id == user.id, inbox_visibility(db, user.id))
     if unread_only:
         query = query.where(Notification.read_at.is_(None))
     return list(
@@ -35,7 +36,7 @@ def list_my_notifications(
 @router.get("/unread-count")
 def unread_count(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     count = db.scalar(select(func.count()).select_from(Notification).where(
-        Notification.user_id == user.id, Notification.read_at.is_(None)
+        Notification.user_id == user.id, Notification.read_at.is_(None), inbox_visibility(db, user.id)
     )) or 0
     return {"unread_count": count}
 
@@ -59,7 +60,7 @@ def mark_read(
 @router.post("/read-all", status_code=204)
 def mark_all_read(user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     db.execute(update(Notification).where(
-        Notification.user_id == user.id, Notification.read_at.is_(None)
+        Notification.user_id == user.id, Notification.read_at.is_(None), inbox_visibility(db, user.id)
     ).values(read_at=datetime.now(timezone.utc)))
     db.commit()
     return None

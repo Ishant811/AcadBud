@@ -1,6 +1,6 @@
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
-import csv
-import io
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
+from app.services.csv_imports import CsvImportError, csv_integer, parse_csv_rows
+from app.services.upload_limits import enforce_upload_limit
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -113,12 +113,13 @@ def get_subject(subject_id: int, user: User | None = Depends(get_optional_curren
 def get_syllabus(
     subject_id: int,
     cohort_id: int | None = None,
+    semester: int | None = Query(None, ge=1, le=12),
     user: User | None = Depends(get_optional_current_user),
     db: Session = Depends(get_db),
 ):
     if not isinstance(user, User):
         user = None
-    payload = get_authorized_subject_syllabus(db, subject_id, user, cohort_id)
+    payload = get_authorized_subject_syllabus(db, subject_id, user, cohort_id, semester)
     if payload is None:
         raise HTTPException(status_code=404, detail="Subject syllabus not found in your authorized context")
     return payload
@@ -211,36 +212,27 @@ def import_curriculum_csv(
     file: UploadFile = File(...),
     admin: User = Depends(require_admin),
     db: Session = Depends(get_db),
+    request: Request = None,
 ):
     """Atomically add a flat curriculum CSV. Existing records are never overwritten."""
+    enforce_upload_limit(db, request, admin.id, kind="curriculum_csv")
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=415, detail="Upload a .csv file")
     raw = file.file.read(5 * 1024 * 1024 + 1)
     if len(raw) > 5 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Curriculum CSV must be 5 MB or smaller")
-    try:
-        decoded = raw.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise HTTPException(status_code=422, detail="CSV must use UTF-8 encoding") from exc
-    reader = csv.DictReader(io.StringIO(decoded, newline=""))
     required = {"college", "branch", "year", "semester", "subject_code", "subject_name", "subject_type", "unit_number", "unit_title", "topic_code", "topic_name"}
-    headers = {str(header).strip() for header in (reader.fieldnames or []) if header}
-    missing = sorted(required - headers)
-    if missing:
-        raise HTTPException(status_code=422, detail=f"CSV is missing required columns: {', '.join(missing)}")
-    rows = list(reader)
-    if not rows:
-        raise HTTPException(status_code=422, detail="CSV contains no curriculum rows")
-    if len(rows) > 5000:
-        raise HTTPException(status_code=413, detail="Import at most 5,000 curriculum rows per file")
+    try:
+        rows = parse_csv_rows(raw, required=required, max_rows=5000)
+    except CsvImportError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
     counts = {"programs_created": 0, "subjects_created": 0, "units_created": 0, "topics_created": 0, "rows_processed": len(rows)}
     try:
-        for row_number, raw_row in enumerate(rows, start=2):
-            row = {(key or "").strip(): (value or "").strip() for key, value in raw_row.items() if key}
+        for row_number, row in enumerate(rows, start=2):
             try:
                 college, branch = row["college"], row["branch"]
-                year, semester, unit_number = int(row["year"]), int(row["semester"]), int(row["unit_number"])
+                year, semester, unit_number = (csv_integer(row, name) for name in ("year", "semester", "unit_number"))
                 subject_code, subject_name = row["subject_code"].upper(), row["subject_name"]
                 subject_type, unit_title = row["subject_type"].lower(), row["unit_title"]
                 topic_code, topic_name = row["topic_code"].upper(), row["topic_name"]

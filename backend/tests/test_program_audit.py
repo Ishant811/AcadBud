@@ -38,7 +38,7 @@ class ProgramAuditTests(unittest.TestCase):
         event = self.db.query(AuditEvent).filter_by(action="program.created", resource_id=str(program.id)).one()
         self.assertEqual(event.actor_user_id, self.admin.id)
         self.assertEqual(event.resource_type, "program")
-        self.assertEqual(event.event_data, {
+        self.assertEqual({key: value for key, value in event.event_data.items() if key != "_audit"}, {
             "college": "Example Institute",
             "branch": "CSE",
             "year": 1,

@@ -1,11 +1,12 @@
 """Dependencies that resolve authenticated identity and enforce authorization."""
-from fastapi import Depends, HTTPException
+from fastapi import Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.orm import Session
 
 from app.core import config
 from app.core.database import get_db
-from app.core.security import decode_access_token
+from app.core.security import decode_access_token, decode_access_token_claims
+from app.services.auth_sessions import require_session
 from app.core.supabase_auth import (
     SupabaseAuthError,
     decode_supabase_access_token,
@@ -15,6 +16,7 @@ from app.models import User
 from app.services.auth_identity import find_supabase_identity
 from app.services.authorization import is_platform_admin
 from app.services.question_bank_access import can_manage_question_bank
+from app.services.request_limits import enforce_authenticated_request_limit
 
 bearer = HTTPBearer(auto_error=False)
 
@@ -46,12 +48,14 @@ def _user_from_supabase_token(token: str, db: Session) -> User | None:
     user = db.get(User, identity.user_id)
     if user is None:
         raise HTTPException(status_code=401, detail="AcadBud account not found")
+    require_session(db, user, provider="supabase", session_id=claims.get("session_id"))
     return user
 
 
 def get_current_user(
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
+    request: Request = None,
 ) -> User:
     """Resolve the requester through configured auth mode, then load app user."""
     if creds is None or creds.scheme.lower() != "bearer":
@@ -67,6 +71,9 @@ def get_current_user(
         if legacy_user_id is not None:
             user = db.get(User, legacy_user_id)
             if user is not None:
+                claims = decode_access_token_claims(token)
+                require_session(db, user, provider="legacy", session_id=claims.get("sid") if claims else None)
+                enforce_authenticated_request_limit(db, request, user.id)
                 return user
             raise HTTPException(status_code=401, detail="AcadBud account not found")
 
@@ -76,6 +83,7 @@ def get_current_user(
         if has_supabase_issuer(token):
             user = _user_from_supabase_token(token, db)
             if user is not None:
+                enforce_authenticated_request_limit(db, request, user.id)
                 return user
         raise HTTPException(status_code=401, detail="Invalid or expired authentication token")
 
@@ -105,6 +113,7 @@ def require_question_editor(
 def get_optional_current_user(
     creds: HTTPAuthorizationCredentials | None = Depends(bearer),
     db: Session = Depends(get_db),
+    request: Request = None,
 ) -> User | None:
     """Resolve an optional session for public catalogue routes.
 
@@ -112,5 +121,7 @@ def get_optional_current_user(
     silently downgraded to anonymous access.
     """
     if creds is None:
+        if request is not None and request.headers.get("authorization") is not None:
+            raise HTTPException(status_code=401, detail="Invalid authentication header")
         return None
-    return get_current_user(creds=creds, db=db)
+    return get_current_user(creds=creds, db=db, request=request)

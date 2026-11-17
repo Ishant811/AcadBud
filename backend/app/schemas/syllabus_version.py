@@ -1,5 +1,5 @@
 from datetime import date
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator, field_validator
 
 
 class SyllabusVersionCreate(BaseModel):
@@ -28,9 +28,19 @@ class SyllabusVisibilityUpdate(BaseModel):
 class VersionSubjectCreate(BaseModel):
     subject_id: int = Field(gt=0)
     position: int = Field(ge=1, le=500)
+    semester: int = Field(default=1, ge=1, le=12)
+    credits: int = Field(default=0, ge=0, le=30)
+    choice_group: str | None = Field(default=None, max_length=60, pattern=r"^[a-z0-9_]+$")
+    choice_option: str | None = Field(default=None, max_length=60, pattern=r"^[a-z0-9_]+$")
     code_override: str | None = Field(default=None, max_length=20)
     name_override: str | None = Field(default=None, max_length=100)
     type_override: str | None = Field(default=None, pattern=r"^(theory|lab)$")
+
+    @model_validator(mode="after")
+    def validate_choice_identity(self):
+        if bool(self.choice_group) != bool(self.choice_option):
+            raise ValueError("choice_group and choice_option must be provided together")
+        return self
 
 
 class VersionUnitCreate(BaseModel):
@@ -65,3 +75,16 @@ class TopicOverrideUpdate(BaseModel):
     name_override: str | None = Field(default=None, max_length=150)
     position_override: int | None = Field(default=None, ge=1, le=1000)
     is_excluded: bool | None = None
+
+
+class CurriculumPackageReview(BaseModel):
+    acknowledged_issue_ids: list[str] = Field(max_length=100)
+    notes: str = Field(min_length=10, max_length=2000)
+
+    @field_validator("notes")
+    @classmethod
+    def meaningful_notes(cls, value):
+        value = value.strip()
+        if len(value) < 10:
+            raise ValueError("Add at least 10 characters explaining the source review")
+        return value

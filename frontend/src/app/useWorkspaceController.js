@@ -17,6 +17,7 @@ import { getCohortOptions } from "./cohortOptions.js";
 import { useWorkspaceCollections } from "./useWorkspaceCollections.js";
 import { useWorkspaceSearch } from "./useWorkspaceSearch.js";
 import { useWorkspaceShell } from "./useWorkspaceShell.js";
+import { useAccountPreferences } from "./useAccountPreferences.js";
 import {
   locationForPage,
   pageFromPath,
@@ -79,12 +80,21 @@ export function useWorkspaceController() {
 
   const [sessionRestoring, setSessionRestoring] = useState(() => Boolean(readToken()));
   const [token, setTokenState] = useState(readToken);
+  // An event-only guard prevents late responses from an older API client
+  // clearing a newly rotated session. Its value does not drive rendering.
+  const [sessionGuard] = useState(() => {
+    let current = readToken();
+    return { matches: (value) => current === value, update: (value) => { current = value; } };
+  });
+  const [sessionEpoch, setSessionEpoch] = useState(0);
   // Keep the restore screen synchronous with token changes so a saved session
   // never flashes the sign-in form while its identity is being revalidated.
   const setToken = useCallback((nextToken) => {
+    if (!sessionGuard.matches(nextToken)) setSessionEpoch((value) => value + 1);
+    sessionGuard.update(nextToken);
     setSessionRestoring(Boolean(nextToken));
     setTokenState(nextToken);
-  }, []);
+  }, [sessionGuard]);
 
   useEffect(() => {
     if (!token) queryClient.clear();
@@ -100,11 +110,9 @@ export function useWorkspaceController() {
     searchInputRef,
     setMobileDrawerOpen,
     setMobileSearchOpen,
-    setPalette,
     setSidebarCollapsed,
     setTheme,
     sidebarCollapsed,
-    palette,
     theme,
   } = shell;
 
@@ -112,7 +120,9 @@ export function useWorkspaceController() {
 
   const [error, setError] = useState("");
 
-  const [notice, setNotice] = useState("");
+  const [notice, setNoticeState] = useState("");
+  const [noticeAction, setNoticeAction] = useState(null);
+  const setNotice = useCallback((message) => { setNoticeAction(null); setNoticeState(message); }, []);
 
   const [selectedCohortId, setSelectedCohortId] = useState("");
 
@@ -157,6 +167,7 @@ export function useWorkspaceController() {
           ? () => supabaseAuth.getAccessToken()
           : undefined,
         onUnauthorized: () => {
+          if (!sessionGuard.matches(token)) return;
           // Storage can be blocked in privacy-restricted contexts. Clear the
           // in-memory identity regardless; persistence must not block logout.
           removeSessionValue("acadbud_token");
@@ -166,7 +177,7 @@ export function useWorkspaceController() {
           setContext(null);
         },
       }),
-    [token, setToken],
+    [token, setToken, sessionGuard],
   );
   const studyApi = useMemo(() => createStudyApi(api), [api]);
   const loadDashboardFrequency = useCallback(
@@ -174,6 +185,7 @@ export function useWorkspaceController() {
     [studyApi],
   );
   const accountApi = useMemo(() => createAccountApi(api), [api]);
+  const accountPreferences = useAccountPreferences(accountApi, token ? user?.id : null);
   const adminApi = useMemo(() => createAdminApi(api), [api]);
   const authApi = useMemo(() => createAuthApi(api), [api]);
   const onboardingApi = useMemo(() => createOnboardingApi(api), [api]);
@@ -327,6 +339,12 @@ export function useWorkspaceController() {
   });
   const {
     subjects,
+    subjectOptions,
+    subjectOptionsLoading,
+    subjectOptionsError,
+    retrySubjectOptions,
+    saveSubjectSelection,
+    savingSubjectSelection,
     studyLoading,
     catalogueLoading,
     catalogueError,
@@ -385,6 +403,7 @@ export function useWorkspaceController() {
     setMobileSearchOpen(false);
     resetStudyWorkspace();
   }, [
+    setNotice,
     setPaperCategory,
     setSelectedSubjectId,
     setSelectedTopicId,
@@ -396,15 +415,28 @@ export function useWorkspaceController() {
     setMobileSearchOpen,
   ]);
 
-  const logout = useCallback(() => {
-    removeSessionValue("acadbud_token");
-    if (FRONTEND_AUTH_MODE === "supabase") {
-      void supabaseAuth.signOut({ scope: "local" }).catch(() => supabaseAuth.clearSession());
+  const logout = useCallback(async (options = {}) => {
+    let remoteConfirmed = options?.alreadyRevoked === true;
+    if (!remoteConfirmed) {
+      try { await accountApi.signOut(); remoteConfirmed = true; }
+      catch { /* Clear local credentials even when the service is unreachable. */ }
     }
+    if (FRONTEND_AUTH_MODE === "supabase") {
+      try { await supabaseAuth.signOut({ scope: "local" }); }
+      catch { supabaseAuth.clearSession(); }
+    }
+    removeSessionValue("acadbud_token");
     setToken("");
     resetUserData();
     setPage("home");
-  }, [resetUserData, setPage]);
+    setNotice(remoteConfirmed ? "You are signed out." : "Signed out on this device. Server revocation could not be confirmed; a saved copy of this session may remain usable until it expires.");
+  }, [accountApi, resetUserData, setPage, setToken, setNotice]);
+
+  const replaceAccessToken = useCallback((nextToken) => {
+    if (typeof nextToken !== "string" || !nextToken) throw new Error("The service did not return a replacement session.");
+    writeSessionValue("acadbud_token", nextToken);
+    setToken(nextToken);
+  }, [setToken]);
 
   const completeSupabaseAuth = useCallback(async ({ session, legacyPassword, invitationToken }) => {
     setBusy(true);
@@ -427,7 +459,7 @@ export function useWorkspaceController() {
     } finally {
       setBusy(false);
     }
-  }, [authApi]);
+  }, [authApi, setToken, setNotice]);
 
   useEffect(() => {
     if (token) return undefined;
@@ -465,8 +497,10 @@ export function useWorkspaceController() {
     uploadPDF,
     toggleProgress,
     toggleBookmark,
+    removeBookmark,
     markRead,
   } = createWorkspaceActions({
+    preferences: accountPreferences.preferences,
     aiContent,
     aiTask,
     aiContext,
@@ -489,10 +523,15 @@ export function useWorkspaceController() {
     setConsent,
     setError,
     setNotice,
+    setNoticeAction,
     setToken,
   });
 
   return {
+    ...accountPreferences,
+    accountApi,
+    replaceAccessToken,
+    sessionEpoch,
     activeCohortId,
     sessionRestoring,
     catalogueLoading,
@@ -583,13 +622,13 @@ export function useWorkspaceController() {
     mobileSearchOpen,
     onboardingOpen,
     notice,
+    noticeAction,
     notifications,
     onboardingApi,
-    removeBookmark: (item) => runAction(async () => { await workspaceApi.bookmarks.remove(item.id); await loadBookmarks(); }, "Bookmark removed."),
+    removeBookmark,
     openSearchResult,
     page,
     paperCategory,
-    palette,
     practiceColleges,
     pendingProposals,
     pendingProposalsLoading,
@@ -619,8 +658,8 @@ export function useWorkspaceController() {
     setMobileSearchOpen,
     setOnboardingOpen,
     setNotice,
+    setNoticeAction,
     setPage,
-    setPalette,
     setPaperCategory,
     setSelectedPracticeCollege,
     setSearch,
@@ -638,6 +677,12 @@ export function useWorkspaceController() {
     studyPlanError,
     retryPlan,
     subjects,
+    subjectOptions,
+    subjectOptionsLoading,
+    subjectOptionsError,
+    retrySubjectOptions,
+    saveSubjectSelection,
+    savingSubjectSelection,
     syllabus,
     syllabusMessage,
     theme,

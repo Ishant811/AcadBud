@@ -74,6 +74,17 @@ class StudyPlanGenerate(BaseModel):
     start_date: date
     end_date: date
     items_per_day: int = Field(default=2, ge=1, le=6)
+    subject_ids: list[int] | None = Field(default=None, max_length=100)
+
+    @field_validator("subject_ids")
+    @classmethod
+    def normalize_subject_ids(cls, value):
+        if value is None:
+            return None
+        normalized = list(dict.fromkeys(value))
+        if any(subject_id <= 0 for subject_id in normalized):
+            raise ValueError("Subject IDs must be positive")
+        return normalized
 
 
 class StudyPlanGenerateOut(BaseModel):

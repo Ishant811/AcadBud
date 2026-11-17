@@ -27,3 +27,18 @@ test("cohort-scoped syllabus and frequency requests carry the explicit academic 
     "/subjects/12/pyq-frequency?years=3&cohort_id=34",
   ]);
 });
+
+
+test("student subject options and selections use the semester-scoped endpoints", async () => {
+  const calls = [];
+  const api = createStudyApi(async (path, options) => {
+    calls.push({ path, options });
+    return { subjects: [], selected_count: 1 };
+  });
+  await api.getMySubjectOptions();
+  await api.saveMySubjectSelection({ semester_offering_id: 7, version_subject_ids: [12] });
+  assert.equal(calls[0].path, "/me/subject-options");
+  assert.equal(calls[1].path, "/me/subject-enrollments");
+  assert.equal(calls[1].options.method, "PUT");
+  assert.deepEqual(JSON.parse(calls[1].options.body), { semester_offering_id: 7, version_subject_ids: [12] });
+});

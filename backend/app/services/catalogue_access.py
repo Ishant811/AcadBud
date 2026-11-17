@@ -1,20 +1,31 @@
 """Shared visibility contract for published academic catalogue content.
 
-Anonymous catalogue access requires an explicitly public, published syllabus.
-Student-specific access additionally requires an active cohort membership, an
-explicitly selected cohort, a published active syllabus selection, and topic
-inclusion in that selected version (excluding college-excluded topics).
+Students can discover subject metadata from their current semester's published
+syllabus, but topic/question access is granted only for subjects they explicitly
+enrolled in for that SemesterOffering. Faculty and public catalogue scopes remain
+separate from a student's personal subject selections.
 """
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.services.authorization import is_platform_admin
-
 from app.models import (
-    ClassMembership, CollegeSyllabusSelection, CollegeTopicOverride, Cohort, FacultyAssignment,
-    Question, StudentStudyProfile, SyllabusVersion,
-    SyllabusVersionSubject, SyllabusVersionTopic, SyllabusVersionUnit,
-    Topic, Unit, User,
+    ClassMembership,
+    CollegeSyllabusSelection,
+    CollegeTopicOverride,
+    Cohort,
+    FacultyAssignment,
+    Question,
+    SemesterOffering,
+    StudentStudyProfile,
+    StudentSubjectEnrollment,
+    SyllabusVersion,
+    SyllabusVersionSubject,
+    SyllabusVersionTopic,
+    SyllabusVersionUnit,
+    Topic,
+    Unit,
+    User,
 )
 
 
@@ -29,58 +40,195 @@ def public_topic_ids(db: Session) -> set[int]:
     return set(rows)
 
 
-def _active_student_cohort_id(db: Session, user: User | None) -> int | None:
-    """Resolve the student's active cohort without relying on legacy profile fields.
-
-    An active ClassMembership is the access grant and takes precedence over
-    the discovery-only study profile. Older accounts that have a valid
-    membership but no StudentStudyProfile still resolve to their one active
-    cohort. The database permits one membership per user; if corrupt data
-    produces multiple active scopes, this helper fails closed.
-    """
+def _active_student_membership(db: Session, user: User | None) -> ClassMembership | None:
+    """Resolve one active student/CR membership; fail closed if ambiguous."""
     if user is None:
         return None
-    memberships = list(db.scalars(select(ClassMembership.cohort_id).where(
+    memberships = list(db.scalars(select(ClassMembership).where(
         ClassMembership.user_id == user.id,
         ClassMembership.is_active.is_(True),
     ).limit(2)).all())
-    if len(memberships) != 1:
+    return memberships[0] if len(memberships) == 1 else None
+
+
+def _active_student_cohort_id(db: Session, user: User | None) -> int | None:
+    membership = _active_student_membership(db, user)
+    return membership.cohort_id if membership is not None else None
+
+
+def get_student_subject_context(db: Session, user: User | None, *, require_membership: bool = True):
+    """Resolve the student's current semester, active cohort syllabus and offering.
+
+    An approved membership is the access grant. A study profile may choose a
+    semester explicitly; when it is absent or has no semester, a single active
+    offering is a safe default. Multiple active offerings require an explicit
+    semester choice. Without membership, this helper is only used for a
+    read-only onboarding preview and therefore requires a selected profile.
+    """
+    if user is None:
         return None
-    return memberships[0]
+    profile = db.get(StudentStudyProfile, user.id)
+    memberships = list(db.scalars(select(ClassMembership).where(
+        ClassMembership.user_id == user.id,
+        ClassMembership.is_active.is_(True),
+    ).limit(2)).all())
+    membership = memberships[0] if len(memberships) == 1 else None
+
+    # An approved membership is authoritative even for older accounts with no
+    # onboarding profile. A profile is required only for an unapproved preview.
+    if len(memberships) > 1:
+        return None
+    if membership is not None:
+        if profile is not None and profile.cohort_id is not None and profile.cohort_id != membership.cohort_id:
+            return None
+        cohort_id = membership.cohort_id
+    elif require_membership:
+        return None
+    else:
+        if profile is None or profile.cohort_id is None:
+            return None
+        cohort_id = profile.cohort_id
+
+    cohort = db.get(Cohort, cohort_id)
+    if cohort is None:
+        return None
+
+    requested_semester = profile.semester if profile is not None and profile.cohort_id == cohort_id else None
+    all_active_offerings = list(db.scalars(select(SemesterOffering).where(
+        SemesterOffering.cohort_id == cohort_id,
+        SemesterOffering.is_active.is_(True),
+    ).order_by(SemesterOffering.semester).limit(3)).all())
+    if requested_semester is not None:
+        matching = [item for item in all_active_offerings if item.semester == requested_semester]
+        # When the college moves the cohort to a new semester, its single active
+        # offering becomes authoritative even if a student's profile still has
+        # the previous semester number. Multiple active offerings remain
+        # ambiguous and fail closed.
+        if len(matching) == 1:
+            offerings = matching
+        elif len(all_active_offerings) == 1:
+            offerings = all_active_offerings
+        else:
+            offerings = []
+    else:
+        offerings = all_active_offerings
+    if len(offerings) != 1:
+        return None
+    offering = offerings[0]
+    active_semester = offering.semester
+
+    selections = list(db.scalars(select(CollegeSyllabusSelection).where(
+        CollegeSyllabusSelection.cohort_id == cohort_id,
+        CollegeSyllabusSelection.is_active.is_(True),
+    ).limit(2)).all())
+    if len(selections) != 1:
+        return None
+    version = db.get(SyllabusVersion, selections[0].syllabus_version_id)
+    if version is None or version.status != "published":
+        return None
+    return {
+        "profile": profile,
+        "membership": membership,
+        "cohort": cohort,
+        "semester": active_semester,
+        "offering": offering,
+        "selection": selections[0],
+        "version": version,
+    }
+
+
+def previous_student_choice_options(db: Session, user: User | None, context: dict | None = None) -> dict[str, set[str]]:
+    """Return the student's active either/or choices from the immediately prior semester.
+
+    The AKTU first-year scheme describes slash-separated course options as a
+    cross-semester pair: one member is taken in Semester I and the other in
+    Semester II. We preserve that relationship when the student's prior
+    semester enrolment is available. Missing prior history does not block a
+    legitimate new enrolment.
+    """
+    if user is None:
+        return {}
+    context = context or get_student_subject_context(db, user, require_membership=True)
+    if context is None or context["semester"] <= 1:
+        return {}
+    previous_offerings = list(db.scalars(select(SemesterOffering).where(
+        SemesterOffering.cohort_id == context["cohort"].id,
+        SemesterOffering.semester == context["semester"] - 1,
+        SemesterOffering.academic_year == context["offering"].academic_year,
+    ).limit(2)).all())
+    if len(previous_offerings) != 1:
+        return {}
+    previous_offering = previous_offerings[0]
+    rows = db.execute(
+        select(SyllabusVersionSubject.choice_group, SyllabusVersionSubject.choice_option)
+        .join(StudentSubjectEnrollment, StudentSubjectEnrollment.version_subject_id == SyllabusVersionSubject.id)
+        .where(
+            StudentSubjectEnrollment.user_id == user.id,
+            StudentSubjectEnrollment.semester_offering_id == previous_offering.id,
+            StudentSubjectEnrollment.is_active.is_(True),
+            SyllabusVersionSubject.syllabus_version_id == context["version"].id,
+            SyllabusVersionSubject.semester == context["semester"] - 1,
+            SyllabusVersionSubject.choice_group.is_not(None),
+            SyllabusVersionSubject.choice_option.is_not(None),
+        )
+    ).all()
+    result: dict[str, set[str]] = {}
+    for group, option in rows:
+        result.setdefault(group, set()).add(option)
+    return result
+
+
+def selected_student_version_subject_ids(db: Session, user: User | None) -> set[int]:
+    context = get_student_subject_context(db, user, require_membership=True)
+    if context is None:
+        return set()
+    rows = db.scalars(
+        select(StudentSubjectEnrollment.version_subject_id)
+        .join(SyllabusVersionSubject, SyllabusVersionSubject.id == StudentSubjectEnrollment.version_subject_id)
+        .where(
+            StudentSubjectEnrollment.user_id == user.id,
+            StudentSubjectEnrollment.semester_offering_id == context["offering"].id,
+            StudentSubjectEnrollment.is_active.is_(True),
+            SyllabusVersionSubject.syllabus_version_id == context["version"].id,
+            SyllabusVersionSubject.semester == context["semester"],
+        )
+    ).all()
+    return set(rows)
+
+
+def selected_student_subject_ids(db: Session, user: User | None) -> set[int]:
+    version_subject_ids = selected_student_version_subject_ids(db, user)
+    if not version_subject_ids:
+        return set()
+    return set(db.scalars(select(SyllabusVersionSubject.subject_id).where(
+        SyllabusVersionSubject.id.in_(version_subject_ids),
+    )).all())
 
 
 def selected_student_topic_ids(db: Session, user: User | None) -> set[int]:
-    cohort_id = _active_student_cohort_id(db, user)
-    if cohort_id is None:
+    context = get_student_subject_context(db, user, require_membership=True)
+    if context is None:
         return set()
-    cohort = db.get(Cohort, cohort_id)
-    if cohort is None:
-        return set()
-    selection = db.scalars(select(CollegeSyllabusSelection).where(
-        CollegeSyllabusSelection.cohort_id == cohort.id,
-        CollegeSyllabusSelection.is_active.is_(True),
-    ).limit(2)).all()
-    # Fail closed if context is missing or ambiguous.
-    if len(selection) != 1:
-        return set()
-    version = db.get(SyllabusVersion, selection[0].syllabus_version_id)
-    if version is None or version.status != "published":
+    version_subject_ids = selected_student_version_subject_ids(db, user)
+    if not version_subject_ids:
         return set()
     rows = db.execute(
         select(SyllabusVersionTopic.topic_id, SyllabusVersionTopic.id)
         .join(SyllabusVersionUnit, SyllabusVersionUnit.id == SyllabusVersionTopic.version_unit_id)
         .join(SyllabusVersionSubject, SyllabusVersionSubject.id == SyllabusVersionUnit.version_subject_id)
-        .where(SyllabusVersionSubject.syllabus_version_id == version.id)
+        .where(
+            SyllabusVersionSubject.id.in_(version_subject_ids),
+            SyllabusVersionSubject.syllabus_version_id == context["version"].id,
+            SyllabusVersionSubject.semester == context["semester"],
+        )
     ).all()
-    topic_ids = {topic_id for topic_id, _ in rows}
-    if not topic_ids:
+    if not rows:
         return set()
-    excluded = set(db.scalars(select(CollegeTopicOverride.version_topic_id).where(
-        CollegeTopicOverride.selection_id == selection[0].id,
+    excluded_version_topic_ids = set(db.scalars(select(CollegeTopicOverride.version_topic_id).where(
+        CollegeTopicOverride.selection_id == context["selection"].id,
         CollegeTopicOverride.is_excluded.is_(True),
     )).all())
-    excluded_topic_ids = {topic_id for topic_id, version_topic_id in rows if version_topic_id in excluded}
-    return topic_ids - excluded_topic_ids
+    return {topic_id for topic_id, version_topic_id in rows if version_topic_id not in excluded_version_topic_ids}
 
 
 def assigned_faculty_topic_ids(db: Session, user: User | None) -> set[int]:
@@ -96,6 +244,20 @@ def assigned_faculty_topic_ids(db: Session, user: User | None) -> set[int]:
         return set()
     topic_ids: set[int] = set()
     for assignment in assignments:
+        offerings = list(db.scalars(select(SemesterOffering).where(
+            SemesterOffering.cohort_id == assignment.cohort_id,
+            SemesterOffering.is_active.is_(True),
+        ).order_by(SemesterOffering.semester).limit(3)).all())
+        faculty_profile = db.get(StudentStudyProfile, user.id)
+        preferred_semester = faculty_profile.semester if faculty_profile and faculty_profile.cohort_id == assignment.cohort_id else None
+        matching_offerings = [item for item in offerings if item.semester == preferred_semester] if preferred_semester else []
+        if len(matching_offerings) == 1:
+            current_semester = matching_offerings[0].semester
+        elif len(offerings) == 1:
+            current_semester = offerings[0].semester
+        else:
+            # A faculty scope with multiple active semester offerings is ambiguous.
+            continue
         selections = db.scalars(select(CollegeSyllabusSelection).where(
             CollegeSyllabusSelection.cohort_id == assignment.cohort_id,
             CollegeSyllabusSelection.is_active.is_(True),
@@ -113,6 +275,7 @@ def assigned_faculty_topic_ids(db: Session, user: User | None) -> set[int]:
             .where(
                 SyllabusVersionSubject.syllabus_version_id == version.id,
                 SyllabusVersionSubject.subject_id == assignment.subject_id,
+                SyllabusVersionSubject.semester == current_semester,
             )
         ).all()
         excluded = set(db.scalars(select(CollegeTopicOverride.version_topic_id).where(
@@ -124,30 +287,26 @@ def assigned_faculty_topic_ids(db: Session, user: User | None) -> set[int]:
 
 
 def accessible_topic_ids(db: Session, user: User | None) -> tuple[set[int], set[int]]:
-    """Return (public_topic_ids, selected-scope topic IDs).
-
-    Explicit platform admins retain full catalogue visibility. This does not
-    grant them student progress scope; write routes use
-    `selected_student_topic_ids` directly.
-    """
+    """Return (public_topic_ids, selected-scope topic IDs)."""
     public_ids = public_topic_ids(db)
     if user is not None and is_platform_admin(db, user.id):
         return public_ids, set(db.scalars(select(Topic.id)).all())
-    return public_ids, selected_student_topic_ids(db, user) | assigned_faculty_topic_ids(db, user)
+
+    # An approved student works only from their own current-semester subject
+    # enrolments. Public catalogue content remains discoverable anonymously and
+    # to unassigned users, but must not bypass a student's subject choices.
+    membership = _active_student_membership(db, user)
+    if membership is not None:
+        return set(), selected_student_topic_ids(db, user)
+
+    return public_ids, assigned_faculty_topic_ids(db, user)
 
 
 def has_active_student_syllabus_scope(db: Session, user: User | None) -> bool:
-    cohort_id = _active_student_cohort_id(db, user)
-    if cohort_id is None:
-        return False
-    selection = db.scalars(select(CollegeSyllabusSelection).where(
-        CollegeSyllabusSelection.cohort_id == cohort_id,
-        CollegeSyllabusSelection.is_active.is_(True),
-    ).limit(2)).all()
-    if len(selection) != 1:
-        return False
-    version = db.get(SyllabusVersion, selection[0].syllabus_version_id)
-    return version is not None and version.status == "published"
+    # An active membership establishes a student access boundary even when the
+    # profile/offering/version has not been configured yet. Fail closed rather
+    # than falling back to an unrelated public/global catalogue.
+    return _active_student_membership(db, user) is not None
 
 
 def syllabus_visible_topic_ids(db: Session, user: User | None) -> set[int]:
@@ -163,29 +322,13 @@ def syllabus_visible_topic_ids(db: Session, user: User | None) -> set[int]:
 
 
 def discovery_student_subject_ids(db: Session, user: User | None) -> set[int]:
-    """Subjects in a student's selected published syllabus preview.
-
-    Saving a study context intentionally permits read-only syllabus discovery
-    before class membership is approved. This exposes only subject metadata;
-    topic/question access continues to require public visibility or an active
-    membership through `accessible_topic_ids`.
-    """
-    if user is None:
-        return set()
-    profile = db.get(StudentStudyProfile, user.id)
-    if profile is None or profile.cohort_id is None or db.get(Cohort, profile.cohort_id) is None:
-        return set()
-    selections = db.scalars(select(CollegeSyllabusSelection).where(
-        CollegeSyllabusSelection.cohort_id == profile.cohort_id,
-        CollegeSyllabusSelection.is_active.is_(True),
-    ).limit(2)).all()
-    if len(selections) != 1:
-        return set()
-    version = db.get(SyllabusVersion, selections[0].syllabus_version_id)
-    if version is None or version.status != "published":
+    """Subject metadata offered in the student's current semester for selection."""
+    context = get_student_subject_context(db, user, require_membership=False)
+    if context is None:
         return set()
     return set(db.scalars(select(SyllabusVersionSubject.subject_id).where(
-        SyllabusVersionSubject.syllabus_version_id == version.id,
+        SyllabusVersionSubject.syllabus_version_id == context["version"].id,
+        SyllabusVersionSubject.semester == context["semester"],
     )).all())
 
 
@@ -193,12 +336,28 @@ def accessible_subject_ids(db: Session, user: User | None) -> set[int]:
     if user is not None and is_platform_admin(db, user.id):
         from app.models import Subject
         return set(db.scalars(select(Subject.id)).all())
+
+    if _active_student_membership(db, user) is not None:
+        # For enrolled students, only actively selected subjects appear in the
+        # workspace. The separate subject-options endpoint supplies the full
+        # current-semester list for editing those selections.
+        return selected_student_subject_ids(db, user)
+
+    faculty_subject_ids = set()
+    if user is not None:
+        faculty_subject_ids = set(db.scalars(select(FacultyAssignment.subject_id).where(
+            FacultyAssignment.user_id == user.id,
+            FacultyAssignment.is_active.is_(True),
+        )).all())
     public_ids, selected_ids = accessible_topic_ids(db, user)
     topic_ids = public_ids | selected_ids
     topic_subject_ids = set(db.scalars(
         select(Unit.subject_id).join(Topic, Topic.unit_id == Unit.id).where(Topic.id.in_(topic_ids))
     ).all()) if topic_ids else set()
-    return topic_subject_ids | discovery_student_subject_ids(db, user)
+    # Published activity-only lab courses have no theory Topic rows to join.
+    from app.models import CurriculumPackage, Subject
+    public_subject_ids = set(db.scalars(select(SyllabusVersionSubject.subject_id).join(SyllabusVersion, SyllabusVersion.id == SyllabusVersionSubject.syllabus_version_id).join(CurriculumPackage, CurriculumPackage.syllabus_version_id == SyllabusVersion.id).join(Subject, Subject.id == SyllabusVersionSubject.subject_id).where(SyllabusVersion.status == "published", SyllabusVersion.is_public.is_(True), Subject.type == "lab")).all())
+    return topic_subject_ids | public_subject_ids | discovery_student_subject_ids(db, user) | faculty_subject_ids
 
 
 def selected_college_name(db: Session, user: User | None) -> str | None:
@@ -242,11 +401,11 @@ def accessible_questions_query(db: Session, user: User | None):
 
 
 def require_selected_student_topic(db: Session, user: User, topic_id: int) -> Topic:
-    """Return a topic only when it belongs to the user's active selected syllabus."""
+    """Return a topic only when it belongs to one of the student's active subject enrolments."""
     topic_ids = selected_student_topic_ids(db, user)
     if topic_id not in topic_ids:
         from fastapi import HTTPException
-        raise HTTPException(status_code=404, detail="Topic is not available in your selected syllabus")
+        raise HTTPException(status_code=404, detail="Topic is not available in your selected subjects")
     topic = db.get(Topic, topic_id)
     if topic is None:
         from fastapi import HTTPException
@@ -254,12 +413,5 @@ def require_selected_student_topic(db: Session, user: User, topic_id: int) -> To
     return topic
 
 
-
 def subject_is_accessible_for_user(db: Session, user: User, subject_id: int) -> bool:
-    if subject_id in accessible_subject_ids(db, user):
-        return True
-    return db.scalars(select(FacultyAssignment.id).where(
-        FacultyAssignment.user_id == user.id,
-        FacultyAssignment.subject_id == subject_id,
-        FacultyAssignment.is_active.is_(True),
-    ).limit(1)).first() is not None
+    return subject_id in accessible_subject_ids(db, user)

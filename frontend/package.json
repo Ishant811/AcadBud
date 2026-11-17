@@ -8,22 +8,21 @@
     "build": "vite build",
     "lint": "eslint .",
     "test": "node --test",
+    "test:render": "node scripts/check-workspace-render.mjs",
     "format": "prettier --write \"src/**/*.{js,jsx,css}\"",
     "format:check": "prettier --check \"src/**/*.{js,jsx,css}\"",
-    "audit:css": "node scripts/audit-css-step1.mjs",
+    "audit:css": "node scripts/audit-active-css.mjs",
     "preview": "vite preview",
-    "verify:release": "npm run lint && npm test && npm run build"
+    "verify:release": "npm run lint && npm test && npm run build",
+    "test:interactions": "node scripts/check-workspace-render.mjs --interactions",
+    "audit:architecture": "node scripts/audit-architecture.mjs --write-report"
   },
   "dependencies": {
-    "@radix-ui/react-slot": "^1.2.3",
     "@tanstack/react-query": "^5.104.1",
-    "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1",
     "lucide-react": "^0.468.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "react-router-dom": "^7.18.4",
-    "tailwind-merge": "^3.3.1"
+    "react-router-dom": "^7.18.4"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
@@ -35,6 +34,7 @@
     "eslint-plugin-react-hooks": "^7.1.1",
     "eslint-plugin-react-refresh": "^0.5.6",
     "globals": "^17.12.0",
+    "jsdom": "^26.1.0",
     "postcss": "^8.5.29",
     "prettier": "^3.9.10",
     "tailwindcss": "^4.1.14",

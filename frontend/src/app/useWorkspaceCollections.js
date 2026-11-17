@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { accountQueryKey } from "../lib/accountQueryKey.js";
 
 const EMPTY = [];
-const workspaceKey = (name, scope = "") => ["workspace", name, scope];
 
 async function refresh(query) {
   const result = await query.refetch();
@@ -20,6 +20,7 @@ export function useWorkspaceCollections({
   setError,
 }) {
   const queryClient = useQueryClient();
+  const workspaceKey = useCallback((name, scope = "") => accountQueryKey("workspace", user?.id, name, scope), [user?.id]);
   const enabled = Boolean(token && user);
   const isHome = page === "home";
   const proposalScope = useMemo(

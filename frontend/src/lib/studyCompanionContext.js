@@ -16,7 +16,7 @@ export function createTopicStudyContext({ subject, unitTitle, topic, initialInst
   const subjectId = subject?.id ?? topic?.subject_id ?? topic?.subjectId ?? null;
   const topicId = topic?.id ?? null;
   const material = [
-    "Source: AcadBud Syllabus Studio (official syllabus metadata supplied by the app).",
+    "Source: AcadBud syllabus (official syllabus metadata supplied by the app).",
     `Subject: ${subjectName}`,
     `Unit: ${unit}`,
     `Topic: ${topicName}`,
@@ -28,7 +28,7 @@ export function createTopicStudyContext({ subject, unitTitle, topic, initialInst
   return {
     kind: "topic",
     title: topicName,
-    sourcePage: "Syllabus Studio",
+    sourcePage: "Syllabus",
     subtitle: `${subjectName} · ${unit}`,
     subjectName,
     unitTitle: unit,
@@ -45,7 +45,7 @@ export function createQuestionStudyContext({
   subjectName,
   topicName,
   unitTitle,
-  sourcePage = "Question Lab",
+  sourcePage = "Question bank",
   returnPage = "papers",
   returnQuery = {},
   initialInstruction,
@@ -96,7 +96,7 @@ export function createQuestionStudyContext({
 
 export function composeStudyRequest(context, instructions, maxLength = STUDY_REQUEST_MAX_LENGTH) {
   const request = text(instructions);
-  if (!request) throw new Error("Add an instruction or question for Study Companion before generating a response.");
+  if (!request) throw new Error("Add an instruction or question for the Study assistant before generating a response.");
   const source = text(context?.material);
   const content = source
     ? `Source material from ${text(context?.sourcePage) || "AcadBud"}:\n\n${source}\n\nStudent request:\n${request}`

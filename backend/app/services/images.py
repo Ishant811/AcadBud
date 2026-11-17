@@ -21,6 +21,7 @@ from app.core.config import (
     UPLOAD_DIR,
 )
 from app.models import Question
+from app.services.image_validation import ImageDecodeError, validate_image
 
 IMAGE_NAME_PATTERN = r"^[a-f0-9]{32}\.(png|jpg|gif|webp)$"
 _IMAGE_NAME = re.compile(IMAGE_NAME_PATTERN)
@@ -28,6 +29,14 @@ _IMAGE_NAME = re.compile(IMAGE_NAME_PATTERN)
 
 class ImageError(Exception):
     """The picture cannot be accepted or storage operation failed."""
+
+
+class ImageStorageError(ImageError):
+    """Storage is temporarily unavailable; input validation is separate."""
+
+
+class ImageValidationUnavailable(ImageError):
+    """The validation service could not run; retry may succeed."""
 
 
 def detect_extension(data: bytes) -> str | None:
@@ -67,6 +76,13 @@ def save_image(data: bytes, upload_dir: Path | None = None) -> str:
     extension = detect_extension(data)
     if extension is None:
         raise ImageError("Only PNG, JPEG, GIF and WEBP pictures are allowed")
+    try:
+        decoded_extension = validate_image(data)
+    except ImageDecodeError as exc:
+        error = ImageValidationUnavailable if exc.unavailable else ImageError
+        raise error(str(exc)) from exc
+    if decoded_extension != extension:
+        raise ImageError("The picture format does not match its file signature")
     name = f"{hashlib.sha256(data).hexdigest()[:32]}.{extension}"
 
     # Explicit upload_dir is used by local tests/tools. In normal app operation,
@@ -80,7 +96,7 @@ def save_image(data: bytes, upload_dir: Path | None = None) -> str:
                 {"content-type": {"png": "image/png", "jpg": "image/jpeg", "gif": "image/gif", "webp": "image/webp"}[extension], "upsert": "true"},
             )
         except Exception as exc:
-            raise ImageError(f"Could not upload image to Supabase Storage: {exc}") from exc
+            raise ImageStorageError("Image storage is unavailable. Please try again later.") from exc
         return name
 
     directory = Path(upload_dir or UPLOAD_DIR)
@@ -116,11 +132,11 @@ def delete_image_if_unused(db: Session, name: str | None, upload_dir: Path | Non
     if SUPABASE_STORAGE_CONFIGURED and upload_dir is None:
         try:
             _storage_client().remove([name])
-        except Exception as exc:
+        except Exception:
             # Do not make a successful question deletion appear to fail solely
             # because storage cleanup failed; deployment logs can be used to retry.
             import logging
-            logging.getLogger(__name__).exception("Could not delete unused Supabase image %s", name, exc_info=exc)
+            logging.getLogger(__name__).warning("Could not delete unused Supabase image %s", name)
         return
     path = Path(upload_dir or UPLOAD_DIR) / name
     if path.is_file():

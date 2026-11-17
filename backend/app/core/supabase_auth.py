@@ -139,9 +139,13 @@ def get_verified_supabase_user(access_token: str) -> dict[str, Any]:
     if not isinstance(profile, dict) or str(profile.get("id", "")) != claims["sub"]:
         raise SupabaseAuthError("Supabase Auth returned a profile that does not match the token.")
     email = profile.get("email")
-    confirmed_at = profile.get("email_confirmed_at") or profile.get("confirmed_at")
-    if not isinstance(email, str) or not email.strip() or not confirmed_at:
+    # confirmed_at can mean a verified phone, not a verified email. Only the
+    # email-specific provider field is authority for account linking/bootstrap.
+    confirmed_at = profile.get("email_confirmed_at")
+    if not isinstance(email, str) or not email.strip() or not isinstance(confirmed_at, str) or not confirmed_at.strip():
         raise SupabaseAuthError("Verify your email before linking an AcadBud account.")
+    if email.strip().lower() != claims["email"].strip().lower():
+        raise SupabaseAuthError("The session email changed. Sign in again before linking an account.")
     return profile
 
 

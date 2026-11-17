@@ -1,0 +1,12 @@
+{
+  "case_id": "00000000-0000-4000-8000-000000000000",
+  "completed_at": "2026-11-16T00:00:00+00:00",
+  "scopes": {
+    "auth_provider": {"verified": false, "expires_at": "2027-02-14T00:00:00+00:00", "erased": false},
+    "private_files": {"verified": false, "expires_at": "2027-02-14T00:00:00+00:00", "erased": false},
+    "ai_provider": {"verified": false, "expires_at": "2027-02-14T00:00:00+00:00", "erased": false},
+    "logs": {"verified": false, "expires_at": "2027-02-14T00:00:00+00:00", "erased": false},
+    "backups": {"verified": false, "expires_at": "2027-02-14T00:00:00+00:00", "erased": false},
+    "support_case": {"verified": false, "expires_at": "2027-02-14T00:00:00+00:00", "erased": false}
+  }
+}

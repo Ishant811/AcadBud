@@ -1,3 +1,4 @@
+import { readPlatformAdminFeature } from "../../scripts/source-contracts.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -20,7 +21,7 @@ test("platform and college audit routes use explicit server-side scopes", () => 
 });
 
 test("audit details redact credential-like keys and bound potentially large payloads", () => {
-  const routes = readBackend("routers/audit_logs.py");
+  const routes = readBackend("services/audit.py");
   assert.match(routes, /_SENSITIVE_KEY_PARTS/);
   assert.match(routes, /\[REDACTED\]/);
   assert.match(routes, /_MAX_DETAILS_BYTES/);
@@ -28,19 +29,20 @@ test("audit details redact credential-like keys and bound potentially large payl
 });
 
 test("platform superadmin has a deep-linkable audit tab and college admin uses a scoped viewer", () => {
-  const admin = read("features/fresh/FreshAdmin.jsx");
-  const collegeAdmin = read("features/fresh/FreshCollegeAdmin.jsx");
+  const admin = readPlatformAdminFeature();
+  const collegeAdmin = read("features/admin/CollegeAdminPage.jsx");
   assert.match(admin, /\["audit", "Audit & activity"\]/);
-  assert.match(admin, /tab === "audit" && <FreshAuditLog/);
-  assert.match(collegeAdmin, /<FreshAuditLog[^>]+scoped/);
+  assert.match(admin, /tab === "audit" && <AuditSection/);
+  assert.match(admin, /<AuditLogPage/);
+  assert.match(collegeAdmin, /<AuditLogPage[^>]+scoped/);
   assert.match(collegeAdmin, /collegeId=\{activeGrant\?\.college_id\}/);
   assert.match(collegeAdmin, /href="#college-audit-activity"/);
   assert.match(collegeAdmin, /id="college-audit-activity"/);
 });
 
 test("audit viewer includes search, event filters, date range, details and pagination", () => {
-  const viewer = read("features/fresh/FreshAuditLog.jsx");
-  for (const part of ["Search events", "Action contains", "Resource type", "Actor user ID", "From date", "To date", "Apply filters", "Event details", "Previous", "Next", "Retry"]) {
+  const viewer = read("features/admin/AuditLogPage.jsx");
+  for (const part of ["Search events", "Activity category", "Action", "Resource type", "Actor user ID", "From date", "To date", "Apply filters", "View activity record", "Copy transcript", "Download this page", "Previous", "Next", "Retry"]) {
     assert.ok(viewer.includes(part), `audit viewer missing ${part}`);
   }
   assert.match(viewer, /listAuditEvents\(params\)/);

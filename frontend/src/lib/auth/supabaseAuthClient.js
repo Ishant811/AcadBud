@@ -6,7 +6,6 @@
  * provider endpoints. Never pass a service-role key to this client.
  */
 const SESSION_KEY = "acadbud_supabase_auth_session";
-const EMAIL_VERIFIED_FIELDS = ["email_confirmed_at", "confirmed_at"];
 const SESSION_REFRESH_BUFFER_SECONDS = 60;
 
 export class SupabaseAuthClientError extends Error {
@@ -32,7 +31,7 @@ function normalizeEmail(email) {
 
 function isEmailVerified(user) {
   return Boolean(
-    user && EMAIL_VERIFIED_FIELDS.some((field) => Boolean(user[field])),
+    user && typeof user.email_confirmed_at === "string" && user.email_confirmed_at.trim(),
   );
 }
 
@@ -284,14 +283,14 @@ export function createSupabaseAuthClient({
     return request("recover", { body, query });
   }
 
-  async function updatePassword({ password, accessToken }) {
-    const token = await getAccessToken() || accessToken;
+  async function updatePassword({ password, accessToken, currentPassword }) {
+    const token = accessToken || await getAccessToken();
     if (!token) {
       throw new SupabaseAuthClientError("Your recovery session has expired. Request a new password-reset email.", {
         code: "session_expired",
       });
     }
-    return request("user", { method: "PUT", body: { password }, accessToken: token });
+    return request("user", { method: "PUT", body: { password, ...(currentPassword ? { current_password: currentPassword } : {}) }, accessToken: token });
   }
 
   async function performRefresh() {
@@ -339,6 +338,7 @@ export function createSupabaseAuthClient({
   }
 
   async function signOut({ scope = "local" } = {}) {
+    if (!["local", "global", "others"].includes(scope)) throw new SupabaseAuthClientError("Unsupported sign-out scope.");
     const session = readSession();
     try {
       if (session?.access_token) {
@@ -349,7 +349,7 @@ export function createSupabaseAuthClient({
         });
       }
     } finally {
-      clearSession();
+      if (scope !== "others") clearSession();
     }
   }
 

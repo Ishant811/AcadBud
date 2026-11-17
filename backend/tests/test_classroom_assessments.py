@@ -15,7 +15,7 @@ from app.core.database import Base
 from app.models import (
     AuditEvent, ClassMembership, ClassroomAssessment, College,
     CollegeSyllabusSelection, Cohort, FacultyAssignment, PracticeAttempt,
-    Program, Question, QuizAttempt, RevisionSchedule, StudentStudyProfile, Subject,
+    Program, Question, QuizAttempt, RevisionSchedule, SemesterOffering, StudentStudyProfile, StudentSubjectEnrollment, Subject,
     SyllabusVersion, SyllabusVersionSubject, SyllabusVersionTopic,
     SyllabusVersionUnit, Topic, Unit, User,
 )
@@ -74,8 +74,12 @@ class ClassroomAssessmentTests(unittest.TestCase):
         self.db.add(vu); self.db.flush()
         self.db.add(SyllabusVersionTopic(version_unit_id=vu.id, topic_id=self.topic.id, position=1))
         self.db.add(CollegeSyllabusSelection(cohort_id=self.cohort.id, syllabus_version_id=version.id, is_active=True))
-        self.db.add(StudentStudyProfile(user_id=self.student.id, college_id=self.college.id, cohort_id=self.cohort.id, setup_complete=True))
-        self.db.add(StudentStudyProfile(user_id=self.other_student.id, college_id=self.college.id, cohort_id=self.other_cohort.id, setup_complete=True))
+        offering = SemesterOffering(cohort_id=self.cohort.id, semester=1, academic_year="2026-2027", is_active=True)
+        self.db.add(offering)
+        self.db.add(StudentStudyProfile(user_id=self.student.id, college_id=self.college.id, cohort_id=self.cohort.id, semester=1, setup_complete=True))
+        self.db.add(StudentStudyProfile(user_id=self.other_student.id, college_id=self.college.id, cohort_id=self.other_cohort.id, semester=1, setup_complete=True))
+        self.db.flush()
+        self.db.add(StudentSubjectEnrollment(user_id=self.student.id, semester_offering_id=offering.id, version_subject_id=vs.id, is_active=True))
         self.db.commit()
 
     def tearDown(self):

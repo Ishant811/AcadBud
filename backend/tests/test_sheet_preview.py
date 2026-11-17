@@ -1,10 +1,23 @@
 import json
 import tempfile
 import unittest
+import subprocess
+import sys
 from pathlib import Path
 from scripts.preview_sheet_exports import build_report
 
 class SheetPreviewTests(unittest.TestCase):
+    def test_command_resolves_bundled_mapping_without_a_documentation_directory(self):
+        with tempfile.TemporaryDirectory() as folder:
+            output = Path(folder) / "preview.json"
+            result = subprocess.run([sys.executable, "-m", "scripts.preview_sheet_exports", "--input-dir", folder, "--output", str(output)],
+                cwd=Path(__file__).resolve().parents[1], capture_output=True)
+            self.assertIn(result.returncode, (0, 2))
+            report = json.loads(output.read_text())
+            self.assertEqual(report["mode"], "preview_only_no_database_writes")
+            self.assertIn("subjects", report["tabs"])
+            self.assertTrue(all(tab["status"] == "missing_file" for tab in report["tabs"].values()))
+
     def test_maps_flexible_headers_and_reports_duplicate_keys(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)

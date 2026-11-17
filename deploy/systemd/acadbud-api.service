@@ -10,15 +10,28 @@ Group=acadbud
 WorkingDirectory=/opt/acadbud/backend
 EnvironmentFile=/etc/acadbud/api.env
 Environment=PYTHONUNBUFFERED=1
-ExecStart=/opt/acadbud/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers
+ExecStart=/opt/acadbud/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --proxy-headers --forwarded-allow-ips=127.0.0.1 --no-access-log --log-config /opt/acadbud/deploy/uvicorn-log.json --limit-concurrency 64 --timeout-keep-alive 5
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/acadbud /opt/acadbud/backend/uploads
+ReadWritePaths=/var/lib/acadbud/private_pdf_imports
 UMask=0027
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+LimitCORE=0
+MemoryMax=2G
+TasksMax=128
+KillMode=control-group
+TimeoutStopSec=30
+LogNamespace=acadbud
 
 [Install]
 WantedBy=multi-user.target

@@ -2,13 +2,13 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { createWorkspaceActions } from "./workspaceActions.js";
 
-function createActions({ bookmarks = [], calls = [], notices = [] } = {}) {
+function createActions({ bookmarks = [], calls = [], notices = [], undoActions = [], failRestore = false } = {}) {
   const deps = {
     aiContent: "",
     aiTask: "explain",
     workspaceApi: {
       bookmarks: {
-        add: async (questionId) => { calls.push(["add", questionId]); },
+        add: async (questionId) => { if (failRestore) throw new Error("Connection lost"); calls.push(["add", questionId]); },
         remove: async (bookmarkId) => { calls.push(["remove", bookmarkId]); },
       },
     },
@@ -29,6 +29,7 @@ function createActions({ bookmarks = [], calls = [], notices = [] } = {}) {
     setConsent: () => {},
     setError: () => {},
     setNotice: (message) => notices.push(message),
+    setNoticeAction: (action) => undoActions.push(action),
     setToken: () => {},
   };
   return createWorkspaceActions(deps);
@@ -104,4 +105,32 @@ test("Study Companion blocks contextual prompts exceeding the server limit befor
   assert.equal(await actions.askAI({ preventDefault() {} }), false);
   assert.equal(callCount, 0);
   assert.match(errors[0], /exceeding the 12,000-character AI limit/);
+});
+
+test("removal offers Undo that restores the same question and refreshes saved questions", async () => {
+  const calls = [], notices = [], undoActions = [];
+  const actions = createActions({ bookmarks: [{ id: 4, question_id: 27 }], calls, notices, undoActions });
+  await actions.toggleBookmark({ id: 27 });
+  assert.equal(undoActions.length, 1);
+  await undoActions[0].run();
+  assert.deepEqual(calls, [["remove", 4], ["reload"], ["add", 27], ["reload"]]);
+  assert.equal(notices.at(-1), "Saved to your revision queue.");
+});
+
+test("saved-library removal offers the same Undo without looking up the question in a stale list", async () => {
+  const calls = [], undoActions = [];
+  const actions = createActions({ bookmarks: [], calls, undoActions });
+  assert.equal(await actions.removeBookmark({ id: 4, question_id: 27 }), true);
+  assert.equal(undoActions.length, 1);
+  await undoActions[0].run();
+  assert.deepEqual(calls, [["remove", 4], ["reload"], ["add", 27], ["reload"]]);
+});
+test("saving does not offer a removal Undo and failed restore never reports success", async () => {
+  const undoActions = [];
+  await createActions({ undoActions }).toggleBookmark({ id: 27 });
+  assert.equal(undoActions.length, 0);
+  const notices = [];
+  await createActions({ bookmarks: [{ id: 4, question_id: 27 }], undoActions, notices, failRestore: true }).toggleBookmark({ id: 27 });
+  await assert.rejects(undoActions[0].run(), /Connection lost/);
+  assert.deepEqual(notices, ["Removed from your revision queue."]);
 });

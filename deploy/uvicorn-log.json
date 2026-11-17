@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "disable_existing_loggers": false,
+  "formatters": {"redacted": {"()": "app.core.logging_policy.RedactedJSONFormatter"}},
+  "handlers": {"stderr": {"class": "logging.StreamHandler", "formatter": "redacted", "stream": "ext://sys.stderr"}},
+  "root": {"handlers": ["stderr"], "level": "INFO"},
+  "loggers": {
+    "uvicorn": {"handlers": [], "propagate": true, "level": "INFO"},
+    "uvicorn.error": {"handlers": [], "propagate": true, "level": "INFO"},
+    "uvicorn.access": {"handlers": [], "propagate": true, "level": "WARNING"}
+  }
+}

@@ -2,6 +2,7 @@ import importlib.util
 import sys
 import types
 import unittest
+from pydantic import ValidationError
 from fastapi import HTTPException
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
@@ -10,7 +11,7 @@ if "bcrypt" not in sys.modules and importlib.util.find_spec("bcrypt") is None:
     sys.modules["bcrypt"] = types.SimpleNamespace()
 
 from app.core.database import Base
-from app.models import ClassMembership, College, CollegeAdminGrant, Cohort, FacultyAssignment, PlatformAdmin, Program, Subject, Unit, Topic, User
+from app.models import ClassMembership, College, CollegeAdminGrant, Cohort, FacultyAssignment, PlatformAdmin, Program, SemesterOffering, StudentStudyProfile, StudentSubjectEnrollment, Program, Subject, Unit, Topic, User
 from app.routers.syllabus_versions import (
     add_canonical_subject_structure, add_version_subject, add_version_unit, add_version_topic,
     create_syllabus_version, get_my_selected_syllabus, list_all_versions_for_admin,
@@ -42,6 +43,9 @@ class SyllabusVersionApiTests(unittest.TestCase):
             PlatformAdmin(user_id=self.admin.id),
             ClassMembership(user_id=self.student.id, cohort_id=self.cohort.id, role="student"),
         ])
+        self.offering = SemesterOffering(cohort_id=self.cohort.id, semester=1, academic_year="2026-2027", is_active=True)
+        self.db.add(self.offering)
+        self.db.add(StudentStudyProfile(user_id=self.student.id, college_id=self.college.id, cohort_id=self.cohort.id, semester=1, setup_complete=True))
         self.program = Program(college="Shared Catalog", branch="CSE", year=1, semester=1)
         self.db.add(self.program)
         self.db.flush()
@@ -61,11 +65,24 @@ class SyllabusVersionApiTests(unittest.TestCase):
 
     def build_published_version(self):
         version = create_syllabus_version(SyllabusVersionCreate(code="AKTU-2026", title="AKTU CSE 2026-27", academic_year="2026-2027"), self.admin, self.db)
-        version_subject = add_version_subject(version.id, VersionSubjectCreate(subject_id=self.subject.id, position=1), self.admin, self.db)
+        version_subject = add_version_subject(version.id, VersionSubjectCreate(subject_id=self.subject.id, position=1, semester=1), self.admin, self.db)
+        self.db.add(StudentSubjectEnrollment(user_id=self.student.id, semester_offering_id=self.offering.id, version_subject_id=version_subject["id"] if isinstance(version_subject, dict) else version_subject.id, is_active=True))
+        self.db.commit()
         version_unit = add_version_unit(version_subject.id, VersionUnitCreate(unit_id=self.unit.id, position=1), self.admin, self.db)
         add_version_topic(version_unit.id, VersionTopicCreate(topic_id=self.topic.id, position=1), self.admin, self.db)
         published = publish_syllabus_version(version.id, self.admin, self.db)
         return published, version_subject, version_unit
+
+    def test_choice_group_and_choice_option_must_be_supplied_together(self):
+        with self.assertRaises(ValidationError):
+            VersionSubjectCreate(subject_id=self.subject.id, position=1, semester=1, choice_group="physics_chemistry")
+        with self.assertRaises(ValidationError):
+            VersionSubjectCreate(subject_id=self.subject.id, position=1, semester=1, choice_option="physics")
+        valid = VersionSubjectCreate(
+            subject_id=self.subject.id, position=1, semester=1,
+            choice_group="physics_chemistry", choice_option="physics",
+        )
+        self.assertEqual(valid.choice_option, "physics")
 
     def test_published_syllabus_is_not_public_until_explicitly_designated(self):
         version, _, _ = self.build_published_version()
@@ -157,6 +174,17 @@ class SyllabusVersionApiTests(unittest.TestCase):
             cohort_id=self.cohort.id,
             subject_id=self.subject.id,
             is_active=True,
+        ))
+        self.db.add(StudentStudyProfile(
+            user_id=student_without_legacy_college.id,
+            college_id=None, cohort_id=self.cohort.id, semester=1, setup_complete=True,
+        ))
+        version_subject = self.db.query(__import__("app.models", fromlist=["SyllabusVersionSubject"]).SyllabusVersionSubject).filter_by(
+            syllabus_version_id=version.id, subject_id=self.subject.id,
+        ).one()
+        self.db.add(StudentSubjectEnrollment(
+            user_id=student_without_legacy_college.id, semester_offering_id=self.offering.id,
+            version_subject_id=version_subject.id, is_active=True,
         ))
         self.db.commit()
 

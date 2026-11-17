@@ -10,6 +10,7 @@ class UnitOut(BaseModel):
     number: int
     title: str
     topics: list[TopicOut]
+    catalogue: dict | None = None
 
 
 class UnitCreate(BaseModel):

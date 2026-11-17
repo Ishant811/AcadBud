@@ -1,0 +1,22 @@
+[Unit]
+Description=AcadBud read-only operational signals
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=acadbud
+Group=acadbud
+WorkingDirectory=/opt/acadbud/backend
+EnvironmentFile=/etc/acadbud/api.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/opt/acadbud/venv/bin/python -m scripts.operations_status
+NoNewPrivileges=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectSystem=strict
+ProtectHome=true
+UMask=0077
+TimeoutStartSec=30
+MemoryMax=256M
+LimitCORE=0
+LogNamespace=acadbud

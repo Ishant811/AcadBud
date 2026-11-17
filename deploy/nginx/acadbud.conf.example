@@ -1,0 +1,66 @@
+# Install only after replacing api.example.invalid and verifying certificates.
+# These map/log/rate directives belong inside nginx's http context.
+map $request_method $acadbud_method {
+    default OTHER;
+    GET GET;
+    POST POST;
+    PUT PUT;
+    PATCH PATCH;
+    DELETE DELETE;
+    HEAD HEAD;
+    OPTIONS OPTIONS;
+}
+log_format acadbud_safe escape=json '{"time":"$time_iso8601","status":$status,"method":"$acadbud_method","duration":$request_time,"bytes":$body_bytes_sent}';
+limit_req_zone $binary_remote_addr zone=acadbud_general:10m rate=10r/s;
+limit_req_zone $binary_remote_addr zone=acadbud_auth:10m rate=10r/m;
+limit_conn_zone $binary_remote_addr zone=acadbud_connections:10m;
+
+server {
+    listen 80;
+    server_name api.example.invalid;
+    if ($host != api.example.invalid) { return 444; }
+    return 308 https://api.example.invalid$request_uri;
+    access_log /var/log/nginx/acadbud-access.log acadbud_safe;
+    # Nginx's standard error format can include raw request lines/query values.
+    error_log /dev/null crit;
+}
+
+server {
+    listen 443 ssl;
+    server_name api.example.invalid;
+    if ($host != api.example.invalid) { return 444; }
+    ssl_certificate /etc/letsencrypt/live/api.example.invalid/fullchain.pem;
+    ssl_certificate_key /etc/letsencrypt/live/api.example.invalid/privkey.pem;
+    ssl_protocols TLSv1.2 TLSv1.3;
+    server_tokens off;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    access_log /var/log/nginx/acadbud-access.log acadbud_safe;
+    error_log /dev/null crit;
+    client_max_body_size 1m;
+    client_header_timeout 15s;
+    client_body_timeout 30s;
+    send_timeout 60s;
+    keepalive_timeout 30s;
+    large_client_header_buffers 4 16k;
+    limit_conn acadbud_connections 20;
+    limit_conn_status 429;
+    limit_req zone=acadbud_general burst=40 nodelay;
+    limit_req_status 429;
+
+    location ~ ^/(auth/(login|register|supabase/bootstrap)|public/beta-access-requests)/?$ {
+        limit_req zone=acadbud_general burst=40 nodelay;
+        limit_req zone=acadbud_auth burst=10 nodelay;
+        include /etc/nginx/snippets/acadbud-proxy.conf;
+    }
+    location ~ ^/imports/pdf/[0-9]+/review/?$ {
+        client_max_body_size 32m;
+        include /etc/nginx/snippets/acadbud-proxy.conf;
+    }
+    location ~ ^/(images|imports/pdf|questions/import-csv|admin/curriculum/(import-csv|packages/(preview|import)))/?$ {
+        client_max_body_size 12m;
+        include /etc/nginx/snippets/acadbud-proxy.conf;
+    }
+    location / {
+        include /etc/nginx/snippets/acadbud-proxy.conf;
+    }
+}

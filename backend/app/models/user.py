@@ -1,4 +1,5 @@
-from sqlalchemy import ForeignKey, String
+from datetime import datetime
+from sqlalchemy import DateTime, ForeignKey, String
 from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
@@ -17,3 +18,4 @@ class User(Base):
     role: Mapped[str] = mapped_column(String(10), default="student")
     # Nullable until legacy accounts are explicitly mapped to a college.
     college_id: Mapped[int | None] = mapped_column(ForeignKey("colleges.id", name="fk_users_college_id_colleges"), nullable=True)
+    deactivated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

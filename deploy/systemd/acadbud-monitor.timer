@@ -1,0 +1,11 @@
+[Unit]
+Description=Check AcadBud operational signals every minute
+
+[Timer]
+OnBootSec=60
+OnUnitActiveSec=60
+AccuracySec=10
+Unit=acadbud-monitor.service
+
+[Install]
+WantedBy=timers.target

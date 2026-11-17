@@ -3,6 +3,11 @@ export function createStudyApi(api) {
     listSubjects: () => api("/subjects"),
     getCohortSyllabus: (cohortId) =>
       api(`/me/syllabus?cohort_id=${encodeURIComponent(cohortId)}`),
+    getMySubjectOptions: () => api("/me/subject-options"),
+    saveMySubjectSelection: (body) => api("/me/subject-enrollments", {
+      method: "PUT",
+      body: JSON.stringify(body),
+    }),
     getSubjectSyllabus: (subjectId, cohortId = null) => {
       const query = cohortId ? `?cohort_id=${encodeURIComponent(cohortId)}` : "";
       return api(`/subjects/${subjectId}/syllabus${query}`);

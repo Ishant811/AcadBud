@@ -20,6 +20,7 @@ from app.models import (
     FacultyAssignment,
     Question,
     QuizAttempt,
+    SemesterOffering,
     QuizAttemptQuestion,
     Subject,
     StudentStudyProfile,
@@ -36,6 +37,7 @@ from app.schemas.classroom import ClassroomAssessmentCreate, ClassroomAssessment
 from app.services.catalogue_access import (
     accessible_topic_ids,
     question_is_accessible,
+    selected_student_subject_ids,
 )
 
 router = APIRouter(prefix="/classroom", tags=["Classroom Assessments"])
@@ -87,6 +89,15 @@ def _cohort_subject_topic_ids(db: Session, cohort_id: int, subject_id: int) -> s
     version = db.get(SyllabusVersion, selection.syllabus_version_id)
     if version is None or version.status != "published":
         return set()
+    active_offerings = list(db.scalars(select(SemesterOffering.semester).where(
+        SemesterOffering.cohort_id == cohort_id,
+        SemesterOffering.is_active.is_(True),
+    ).limit(2)).all())
+    # Classroom authoring is cohort-scoped. Until the cohort has one clear
+    # active semester offering, do not merge two semester placements.
+    if len(active_offerings) != 1:
+        return set()
+    current_semester = active_offerings[0]
     rows = db.execute(
         select(SyllabusVersionTopic.topic_id, SyllabusVersionTopic.id)
         .join(SyllabusVersionUnit, SyllabusVersionUnit.id == SyllabusVersionTopic.version_unit_id)
@@ -94,6 +105,7 @@ def _cohort_subject_topic_ids(db: Session, cohort_id: int, subject_id: int) -> s
         .where(
             SyllabusVersionSubject.syllabus_version_id == version.id,
             SyllabusVersionSubject.subject_id == subject_id,
+            SyllabusVersionSubject.semester == current_semester,
         )
     ).all()
     excluded_version_topic_ids = set(db.scalars(select(CollegeTopicOverride.version_topic_id).where(
@@ -349,8 +361,12 @@ def list_student_assessments(user: User = Depends(get_current_user), db: Session
     ).limit(1)).first()
     if membership is None:
         return {"items": [], "scope_available": False}
+    selected_subject_ids = selected_student_subject_ids(db, user)
+    if not selected_subject_ids:
+        return {"items": [], "scope_available": True, "cohort_id": membership.cohort_id, "subject_selection_required": True}
     assessments = db.scalars(select(ClassroomAssessment).where(
         ClassroomAssessment.cohort_id == membership.cohort_id,
+        ClassroomAssessment.subject_id.in_(selected_subject_ids),
         ClassroomAssessment.status.in_(["published", "closed"]),
     ).order_by(ClassroomAssessment.due_at.is_(None), ClassroomAssessment.due_at, ClassroomAssessment.id.desc())).all()
     ids = [item.id for item in assessments]
@@ -522,6 +538,8 @@ def start_assessment(assessment_id: int, user: User = Depends(get_current_user),
         ClassMembership.role == "student",
     )).first()
     if membership is None:
+        raise HTTPException(status_code=404, detail="Assessment not found")
+    if assessment.subject_id not in selected_student_subject_ids(db, user):
         raise HTTPException(status_code=404, detail="Assessment not found")
     now = _now()
     state = _assessment_times(assessment, now)

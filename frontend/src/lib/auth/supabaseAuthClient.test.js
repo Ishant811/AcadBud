@@ -47,6 +47,30 @@ const session = (overrides = {}) => ({
   ...overrides,
 });
 
+test("signing out other provider sessions preserves the current browser session", async () => {
+  const { client, calls } = makeHarness((url) => url.includes("logout") ? response({}) : response(session()));
+  await client.signInWithPassword({ email: verifiedUser.email, password: "private-current-password" });
+  await client.signOut({ scope: "others" });
+  assert.equal(await client.getAccessToken(), "access-token-1");
+  assert.match(calls.at(-1).url, /scope=others/);
+});
+
+test("failed provider sign-out of other sessions preserves current credentials", async () => {
+  const { client } = makeHarness((url) => url.includes("logout") ? response({ message: "Provider unavailable" }, 503) : response(session()));
+  await client.signInWithPassword({ email: verifiedUser.email, password: "private-current-password" });
+  await assert.rejects(client.signOut({ scope: "others" }));
+  assert.equal(await client.getAccessToken(), "access-token-1");
+});
+
+test("password updates use the explicit reauthenticated token and current password", async () => {
+  const { client, calls } = makeHarness((url) => url.endsWith("/user") ? response(verifiedUser) : response(session()));
+  await client.signInWithPassword({ email: verifiedUser.email, password: "private-current-password" });
+  await client.updatePassword({ password: "replacement-private-password", currentPassword: "private-current-password", accessToken: "reauthenticated-token" });
+  const request = calls.at(-1).options;
+  assert.equal(request.headers.Authorization, "Bearer reauthenticated-token");
+  assert.deepEqual(JSON.parse(request.body), { password: "replacement-private-password", current_password: "private-current-password" });
+});
+
 test("signup normalizes email and requests an explicit confirmation without persisting a session", async () => {
   const { client, calls, storage } = makeHarness(() => response({ user: { id: "u1", email: "student@example.com" }, session: null }));
   const result = await client.signUp({ email: " Student@Example.com ", password: "long-enough-password", redirectTo: "https://acadbud.example/" });
@@ -78,6 +102,18 @@ test("password login persists a verified session and refuses an unverified user"
     /Verify your email before signing in/,
   );
   assert.equal(unverified.storage.getItem(SUPABASE_AUTH_SESSION_KEY), null);
+});
+
+test("phone confirmation and user-editable metadata do not verify an email", async () => {
+  for (const email_confirmed_at of [null, "", true]) {
+    const { client, storage } = makeHarness(() => response(session({ user: {
+      id: "phone-only-user", email: "student@example.com", email_confirmed_at,
+      confirmed_at: "2026-10-12T10:00:00Z", phone_confirmed_at: "2026-10-12T10:00:00Z",
+      user_metadata: { email_verified: true },
+    } })));
+    await assert.rejects(client.signInWithPassword({ email: "student@example.com", password: "fixture-password" }), /Verify your email before signing in/);
+    assert.equal(storage.getItem(SUPABASE_AUTH_SESSION_KEY), null);
+  }
 });
 
 test("OTP format is validated locally and successful verification stores the session", async () => {
