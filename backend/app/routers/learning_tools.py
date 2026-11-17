@@ -228,7 +228,15 @@ def generate_study_plan(body: StudyPlanGenerate, user: User = Depends(get_curren
     eligible_topic_ids = selected_student_topic_ids(db, user)
     if not eligible_topic_ids:
         return {"created_count": 0, "items": [], "note": "Select an active published syllabus before generating a study plan."}
-    topics = list(db.scalars(select(Topic).join(Unit, Topic.unit_id == Unit.id).join(Subject, Unit.subject_id == Subject.id).where(Topic.id.in_(eligible_topic_ids)).order_by(Subject.id, Unit.number, Topic.id)))
+    topic_query = select(Topic).join(Unit, Topic.unit_id == Unit.id).join(Subject, Unit.subject_id == Subject.id).where(Topic.id.in_(eligible_topic_ids))
+    if body.subject_ids:
+        available_subject_ids = set(db.scalars(select(Subject.id).join(Unit, Unit.subject_id == Subject.id).join(Topic, Topic.unit_id == Unit.id).where(Topic.id.in_(eligible_topic_ids))))
+        if not set(body.subject_ids).issubset(available_subject_ids):
+            raise HTTPException(status_code=404, detail="One or more selected subjects are unavailable")
+        topic_query = topic_query.where(Subject.id.in_(body.subject_ids))
+    topic_rows = db.execute(topic_query.with_only_columns(Topic, Subject.id).order_by(Subject.id, Unit.number, Topic.id)).all()
+    topics = [topic for topic, _subject_id in topic_rows]
+    subject_id_by_topic = {topic.id: subject_id for topic, subject_id in topic_rows}
     if not topics:
         return {"created_count": 0, "items": [], "note": "No syllabus topics are available yet."}
     done_topic_ids = set(db.scalars(select(Progress.topic_id).where(Progress.user_id == user.id, Progress.done.is_(True))))
@@ -247,8 +255,16 @@ def generate_study_plan(body: StudyPlanGenerate, user: User = Depends(get_curren
         )
     eligible = [topic for topic in topics if topic.id not in done_topic_ids and topic.id not in existing_topic_ids]
     eligible.sort(key=lambda topic: (-len(papers_by_topic.get(topic.id, set())), topic.id))
+    topics_by_subject: dict[int, list[Topic]] = {}
+    for topic in eligible:
+        topics_by_subject.setdefault(subject_id_by_topic[topic.id], []).append(topic)
+    balanced_eligible = []
+    while any(topics_by_subject.values()):
+        for subject_id in sorted(topics_by_subject):
+            if topics_by_subject[subject_id]:
+                balanced_eligible.append(topics_by_subject[subject_id].pop(0))
     capacity = days * body.items_per_day
-    selected = eligible[:capacity]
+    selected = balanced_eligible[:capacity]
     created = []
     for index, topic in enumerate(selected):
         day = body.start_date + timedelta(days=index // body.items_per_day)
@@ -263,7 +279,7 @@ def generate_study_plan(body: StudyPlanGenerate, user: User = Depends(get_curren
     db.commit()
     for item in created:
         db.refresh(item)
-    note = "Plan generated from incomplete syllabus topics and official PYQ frequency; it is a heuristic, not an AI-generated recommendation."
+    note = "Plan generated from incomplete topics, balanced across selected subjects, and prioritized by official PYQ frequency; each topic is an estimated 30-minute study block."
     if not created:
         note = "No eligible topics remain for this date range. Check your progress and existing plan."
     return {"created_count": len(created), "items": created, "note": note}

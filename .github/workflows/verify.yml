@@ -1,0 +1,57 @@
+name: Verify release sources
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+jobs:
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run verify:release
+      - run: npm run test:render
+      - run: npm run test:interactions
+      - run: npm audit --audit-level=low
+
+  backend:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: 'sqlite://'
+      APP_ENV: test
+      AUTH_MODE: legacy
+      PYTHON_DOTENV_DISABLED: '1'
+      SECRET_KEY: isolated-ci-fixture-signing-key-never-for-production
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+          cache: pip
+          cache-dependency-path: |
+            backend/requirements.txt
+            backend/constraints.txt
+      - run: python -m pip install -r requirements.txt
+      - run: python -m pip check
+      - run: sudo apt-get update && sudo apt-get install -y bubblewrap
+      - run: PARSER_SANDBOX_MODE=bubblewrap python -m scripts.verify_parser_sandbox
+      # Migration tests create and downgrade disposable databases, never the configured DB.
+      - run: python -m unittest discover -s tests -q
+      - run: python -m scripts.audit_secret_exposure --history --fail-on-findings
+      - run: python -m pip install pip-audit==2.10.1
+      - run: python -m pip_audit -r requirements.txt

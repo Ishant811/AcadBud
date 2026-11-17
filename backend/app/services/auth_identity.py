@@ -50,6 +50,8 @@ def link_supabase_identity_to_existing_user(
         user = db.get(User, existing_identity.user_id)
         if user is None:
             raise IdentityLinkError("The linked AcadBud account no longer exists; contact an administrator.")
+        if user.deactivated_at is not None:
+            raise IdentityLinkError("This account is unavailable. Contact support.")
         if user.email.strip().lower() != normalized_email:
             raise IdentityLinkError(
                 "This identity's verified email changed. Account review is required before relinking."
@@ -59,6 +61,8 @@ def link_supabase_identity_to_existing_user(
     user = db.scalars(select(User).where(func.lower(User.email) == normalized_email)).first()
     if user is None:
         return None
+    if user.deactivated_at is not None:
+        raise IdentityLinkError("This account is unavailable. Contact support.")
 
     other_identity = db.scalars(
         select(AuthIdentity).where(

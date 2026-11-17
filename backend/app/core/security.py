@@ -7,6 +7,7 @@ hashes remain verifiable and can be upgraded on a future password change.
 import base64
 import hashlib
 from datetime import datetime, timedelta, timezone
+from uuid import uuid4
 
 import bcrypt
 import jwt
@@ -44,10 +45,10 @@ def verify_password(password: str, password_hash: str | None) -> bool:
         return False
 
 
-def create_access_token(user_id: int) -> str:
+def create_access_token(user_id: int, session_id: str | None = None) -> str:
     expire = datetime.now(timezone.utc) + timedelta(minutes=ACCESS_TOKEN_EXPIRE_MINUTES)
     return jwt.encode(
-        {"sub": str(user_id), "exp": expire},
+        {"sub": str(user_id), "exp": expire, "iat": datetime.now(timezone.utc), "iss": "acadbud", "aud": "acadbud-api", "jti": str(uuid4()), **({"sid": session_id} if session_id else {})},
         get_secret_key(),
         algorithm=ALGORITHM,
     )
@@ -56,10 +57,19 @@ def create_access_token(user_id: int) -> str:
 def decode_access_token(token: str) -> int | None:
     """Return the user id inside a valid token, or None if it is bad or expired."""
     try:
-        payload = jwt.decode(token, get_secret_key(), algorithms=[ALGORITHM])
+        payload = decode_access_token_claims(token)
+        if payload is None:
+            return None
         sub = payload.get("sub")
         if sub is None:
             return None
         return int(sub)
+    except (jwt.PyJWTError, ValueError, TypeError):
+        return None
+
+
+def decode_access_token_claims(token: str) -> dict | None:
+    try:
+        return jwt.decode(token, get_secret_key(), algorithms=[ALGORITHM], audience="acadbud-api", issuer="acadbud", options={"require": ["sub", "exp", "iat", "jti"]})
     except (jwt.PyJWTError, ValueError, TypeError):
         return None

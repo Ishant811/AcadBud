@@ -1,8 +1,3 @@
-@import "./fresh-interface.css";
-@import "./fresh-entry-experience.css";
-@import "./fresh-finish-polish.css";
-@import "./fresh-motion-system.css";
-
-@import "./feature-quiz-lab.css";
-
-@import "./feature-classroom.css";
+@import "./workspace-foundation.css";
+@import "./workspace-design.css";
+@import "./workspace-features.css";

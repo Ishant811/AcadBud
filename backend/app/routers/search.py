@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, Depends, Query, Request
+from app.services.rate_limiter import RateLimitRule, enforce_rate_limits
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
@@ -19,8 +20,11 @@ def search_catalogue(
     limit: int = Query(8, ge=1, le=20),
     user: User | None = Depends(get_optional_current_user),
     db: Session = Depends(get_db),
+    request: Request = None,
 ):
     """Search public academic catalogue content without exposing answer keys."""
+    if request is not None:
+        enforce_rate_limits(db, request, action="catalogue_search", rules=(RateLimitRule(scope="ip", limit=120, window_seconds=60),))
     if not isinstance(user, User):
         user = None  # Direct-call tests and internal callers default to anonymous scope.
     term = q.strip()

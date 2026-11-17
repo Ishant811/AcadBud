@@ -1,6 +1,6 @@
 """Validate Google Sheets CSV exports against a configurable mapping; never writes to the DB.
 
-Usage: python -m scripts.preview_sheet_exports --input-dir /path/to/exports --mapping docs/google-sheets-mapping.template.json
+Usage: python -m scripts.preview_sheet_exports --input-dir /path/to/exports
 """
 import argparse
 import csv
@@ -88,7 +88,7 @@ def build_report(input_dir: Path, mapping_path: Path) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--input-dir", required=True, type=Path, help="Directory containing CSV exports from Google Sheets")
-    parser.add_argument("--mapping", type=Path, default=Path(__file__).resolve().parents[1] / "docs" / "google-sheets-mapping.template.json")
+    parser.add_argument("--mapping", type=Path, default=Path(__file__).resolve().parents[1] / "data" / "imports" / "google-sheets-mapping.template.json")
     parser.add_argument("--output", type=Path, help="Optional JSON report path (defaults to stdout)")
     args = parser.parse_args()
     report = build_report(args.input_dir, args.mapping)

@@ -1,76 +1,27 @@
 """Read-only, role-scoped views over the existing audit-event ledger."""
 from datetime import date, datetime, time, timedelta, timezone
-import json
-import re
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import func, or_, select
+from sqlalchemy import func, or_, select, not_
 from sqlalchemy.orm import Session
 
 from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models import AuditEvent, College, User
 from app.services.authorization import can_administer_college, is_platform_admin
+from app.services.audit import (
+    _safe_event_data, presentation, humanize, category_for, action_label,
+    CATEGORY_PREFIXES, CATEGORY_LABELS,
+)
 
 router = APIRouter(tags=["Audit logs"])
-
-# Audit metadata is authored by application code, but treat it as untrusted at the
-# read boundary: never return credential-like values even if a future writer adds one.
-_SENSITIVE_KEY_PARTS = (
-    "password", "passwd", "secret", "token", "authorization", "credential",
-    "api_key", "apikey", "access_key", "private_key", "cookie", "session_secret",
-    "password_hash", "token_hash",
-)
-_MAX_STRING_LENGTH = 1200
-_MAX_LIST_ITEMS = 100
-_MAX_DETAILS_BYTES = 8192
-
-
-def _is_sensitive_key(key: str) -> bool:
-    normalized = re.sub(r"[^a-z0-9]", "", key.lower())
-    return any(re.sub(r"[^a-z0-9]", "", marker) in normalized for marker in _SENSITIVE_KEY_PARTS)
-
-
-def _sanitize_detail(value: Any, depth: int = 0) -> Any:
-    if depth > 8:
-        return "[truncated]"
-    if isinstance(value, dict):
-        output = {}
-        for key, item in list(value.items())[:100]:
-            key_string = str(key)[:120]
-            output[key_string] = "[REDACTED]" if _is_sensitive_key(key_string) else _sanitize_detail(item, depth + 1)
-        return output
-    if isinstance(value, (list, tuple)):
-        items = [_sanitize_detail(item, depth + 1) for item in value[:_MAX_LIST_ITEMS]]
-        if len(value) > _MAX_LIST_ITEMS:
-            items.append(f"[and {len(value) - _MAX_LIST_ITEMS} more items]")
-        return items
-    if isinstance(value, str):
-        return value if len(value) <= _MAX_STRING_LENGTH else value[:_MAX_STRING_LENGTH] + "…"
-    if value is None or isinstance(value, (int, float, bool)):
-        return value
-    return str(value)[:_MAX_STRING_LENGTH]
-
-
-def _safe_event_data(value: dict[str, Any] | None) -> dict[str, Any] | list[Any] | None:
-    if value is None:
-        return None
-    cleaned = _sanitize_detail(value)
-    try:
-        encoded = json.dumps(cleaned, ensure_ascii=False, separators=(",", ":"))
-    except (TypeError, ValueError):
-        return {"note": "Event details could not be safely rendered."}
-    if len(encoded.encode("utf-8")) > _MAX_DETAILS_BYTES:
-        return {"note": "Event details were omitted because they exceed the display limit."}
-    return cleaned
-
 
 def _parse_bounds(from_date: date | None, to_date: date | None) -> tuple[datetime | None, datetime | None]:
     if from_date and to_date and to_date < from_date:
         raise HTTPException(status_code=422, detail="to_date must be on or after from_date")
     start = datetime.combine(from_date, time.min, tzinfo=timezone.utc) if from_date else None
-    end = datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=timezone.utc) if to_date else None
+    end = datetime.combine(to_date + timedelta(days=1), time.min, tzinfo=timezone.utc) if to_date and to_date < date.max else None
     return start, end
 
 
@@ -87,12 +38,22 @@ def _list_events(
     to_date: date | None,
     limit: int,
     offset: int,
+    category: str | None = None,
 ) -> dict[str, Any]:
     # The college-admin path pins the scope in server code. Query-string filters
     # can never widen it to another college or to platform-wide events.
     effective_college_id = forced_college_id if forced_college_id is not None else college_id
     start, end = _parse_bounds(from_date, to_date)
     filters = []
+    if category:
+        if category not in CATEGORY_LABELS:
+            raise HTTPException(status_code=422, detail="Unknown audit category")
+        def in_category(prefixes):
+            return or_(*(AuditEvent.action.startswith(prefix, autoescape=True) for prefix in prefixes))
+        if category == "other":
+            filters.append(not_(or_(*(in_category(prefixes) for prefixes in CATEGORY_PREFIXES.values()))))
+        else:
+            filters.append(in_category(CATEGORY_PREFIXES[category]))
     if effective_college_id is not None:
         filters.append(AuditEvent.college_id == effective_college_id)
     if action:
@@ -107,13 +68,18 @@ def _list_events(
         filters.append(AuditEvent.created_at < end)
     needle = (q or "").strip()[:160]
     if needle:
-        pattern = f"%{needle}%"
+        # Literal search: SQL wildcard characters in names are not wildcards.
+        literal = needle.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+        pattern = f"%{literal}%"
         filters.append(or_(
-            AuditEvent.action.ilike(pattern),
-            AuditEvent.resource_type.ilike(pattern),
-            AuditEvent.resource_id.ilike(pattern),
-            User.email.ilike(pattern),
-            College.name.ilike(pattern),
+            *(column.ilike(pattern, escape="\\") for column in (
+                AuditEvent.action, AuditEvent.resource_type, AuditEvent.resource_id,
+                User.email, User.full_name, College.name,
+                AuditEvent.event_data["_audit"]["actor"]["name"].as_string(),
+                AuditEvent.event_data["_audit"]["actor"]["email"].as_string(),
+                AuditEvent.event_data["_audit"]["target"].as_string(),
+                AuditEvent.event_data["_audit"]["college"].as_string(),
+            )),
         ))
 
     count_stmt = select(func.count(AuditEvent.id)).select_from(AuditEvent).outerjoin(
@@ -144,9 +110,19 @@ def _list_events(
             "resource_type": event.resource_type,
             "resource_id": event.resource_id,
             "event_data": _safe_event_data(event.event_data),
-            "created_at": event.created_at,
+            "created_at": event.created_at.replace(tzinfo=timezone.utc) if event.created_at and event.created_at.tzinfo is None else event.created_at,
+            **presentation(event, actor_email, college_name),
         })
-    return {"items": items, "total": total, "limit": limit, "offset": offset}
+    # Filter choices use the same authorized scope, never other colleges' data.
+    choices = select(AuditEvent.action, AuditEvent.resource_type).distinct()
+    if effective_college_id is not None:
+        choices = choices.where(AuditEvent.college_id == effective_college_id)
+    choices = db.execute(choices.order_by(AuditEvent.action)).all()
+    return {"items": items, "total": total, "limit": limit, "offset": offset,
+            "filter_options": {
+                "actions": [{"value": action, "label": action_label(action), "category": category_for(action)} for action in sorted({row[0] for row in choices})],
+                "resources": [{"value": resource, "label": humanize(resource)} for resource in sorted({row[1] for row in choices})],
+            }}
 
 
 @router.get("/admin/audit-events")
@@ -162,6 +138,7 @@ def list_platform_audit_events(
     offset: int = Query(default=0, ge=0),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    category: str | None = None,
 ):
     """Search platform-wide audit events. Requires an explicit PlatformAdmin grant."""
     if not is_platform_admin(db, user.id):
@@ -171,7 +148,7 @@ def list_platform_audit_events(
     return _list_events(
         db, forced_college_id=None, q=q, action=action, resource_type=resource_type,
         actor_user_id=actor_user_id, college_id=college_id, from_date=from_date,
-        to_date=to_date, limit=limit, offset=offset,
+        to_date=to_date, limit=limit, offset=offset, category=category,
     )
 
 
@@ -188,6 +165,7 @@ def list_college_audit_events(
     offset: int = Query(default=0, ge=0),
     user: User = Depends(get_current_user),
     db: Session = Depends(get_db),
+    category: str | None = None,
 ):
     """List audit events for one explicitly granted college; scope cannot be widened."""
     if db.get(College, college_id) is None or not can_administer_college(db, user.id, college_id):
@@ -195,5 +173,5 @@ def list_college_audit_events(
     return _list_events(
         db, forced_college_id=college_id, q=q, action=action, resource_type=resource_type,
         actor_user_id=actor_user_id, college_id=None, from_date=from_date,
-        to_date=to_date, limit=limit, offset=offset,
+        to_date=to_date, limit=limit, offset=offset, category=category,
     )

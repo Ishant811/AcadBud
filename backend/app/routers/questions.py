@@ -1,7 +1,5 @@
 """Admin endpoints for adding and fixing questions from the app's admin screen."""
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Response, UploadFile
-import csv
-import io
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
 import json
 
 from pydantic import ValidationError
@@ -17,6 +15,8 @@ from pydantic import BaseModel, EmailStr
 from app.services import questions as service
 from app.services.authorization import is_platform_admin
 from app.services.catalogue_access import accessible_topic_ids, question_is_accessible, selected_college_name
+from app.services.csv_imports import CsvImportError, csv_integer, parse_csv_rows
+from app.services.upload_limits import enforce_upload_limit
 
 router = APIRouter(prefix="/questions", tags=["Questions (admin)"])
 
@@ -100,46 +100,44 @@ def import_questions_csv(
     file: UploadFile = File(...),
     _editor: User = Depends(require_question_editor),
     db: Session = Depends(get_db),
+    request: Request = None,
 ):
     """Import questions from a CSV export; valid rows are saved and row errors returned."""
+    enforce_upload_limit(db, request, _editor.id, kind="question_csv")
     if not file.filename or not file.filename.lower().endswith(".csv"):
         raise HTTPException(status_code=415, detail="Upload a .csv file")
     raw = file.file.read(10 * 1024 * 1024 + 1)
     if len(raw) > 10 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="CSV must be 10 MB or smaller")
-    try:
-        decoded = raw.decode("utf-8-sig")
-    except UnicodeDecodeError as exc:
-        raise HTTPException(status_code=422, detail="CSV must use UTF-8 encoding") from exc
-    reader = csv.DictReader(io.StringIO(decoded, newline=""))
-    headers = {header.strip() for header in (reader.fieldnames or []) if header}
     required = {"subject_code", "topic_code", "exam_year", "exam_type", "question_no", "question_text", "marks"}
-    missing = sorted(required - headers)
-    if missing:
-        raise HTTPException(status_code=422, detail=f"CSV is missing required columns: {', '.join(missing)}")
-    rows = list(reader)
+    try:
+        rows = parse_csv_rows(raw, required=required, max_rows=500)
+    except CsvImportError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     if not is_platform_admin(db, _editor.id) and any((row.get("is_public") or "").strip().lower() in {"1", "true", "yes"} for row in rows):
         raise HTTPException(status_code=403, detail="Only platform admins can publish questions to the public catalogue")
-    if len(rows) > 500:
-        raise HTTPException(status_code=413, detail="Import at most 500 questions per CSV file")
 
     created = 0
     duplicates = 0
     errors: list[dict] = []
-    for row_number, raw_row in enumerate(rows, start=2):
-        row = {(key or "").strip(): (value or "").strip() for key, value in raw_row.items() if key}
+    for row_number, row in enumerate(rows, start=2):
         try:
             subject_code = row["subject_code"].upper()
             topic_code = row["topic_code"].upper()
-            subject = db.scalars(select(Subject).where(Subject.code == subject_code)).first()
-            topic = db.scalars(select(Topic).where(Topic.code == topic_code)).first()
+            if row.get("curriculum_version"):
+                from app.services.curriculum_packages import resolve_package_topic
+                semester = csv_integer(row, "semester") if row.get("semester") else None
+                subject, topic = resolve_package_topic(db, row["curriculum_version"], semester, subject_code, topic_code)
+            else:
+                subject = db.scalars(select(Subject).where(Subject.code == subject_code)).first()
+                topic = db.scalars(select(Topic).where(Topic.code == topic_code)).first()
             if subject is None:
                 raise ValueError(f"Unknown subject_code '{subject_code}'")
             if topic is None:
                 raise ValueError(f"Unknown topic_code '{topic_code}'")
             unit = db.get(Unit, topic.unit_id)
             if unit is None or unit.subject_id != subject.id:
-                raise ValueError(f"Topic '{topic_code}' does not belong to subject '{subject_code}'")
+                raise ValueError(f"Topic '{topic_code}' does not belong to subject '{subject_code}'. For an imported source package, include curriculum_version and semester.")
 
             def json_cell(name):
                 value = row.get(name, "")
@@ -152,12 +150,12 @@ def import_questions_csv(
 
             data = {
                 "topic_id": topic.id,
-                "exam_year": int(row["exam_year"]),
+                "exam_year": csv_integer(row, "exam_year"),
                 "exam_type": row["exam_type"].lower(),
                 "question_no": row["question_no"],
                 "paper_code": row.get("paper_code") or None,
                 "question_text": row["question_text"],
-                "marks": int(row["marks"]),
+                "marks": csv_integer(row, "marks"),
                 "category": row.get("category") or "pyq",
                 "is_public": (row.get("is_public", "").strip().lower() in {"1", "true", "yes"}),
                 "college": row.get("college") or None,
@@ -177,9 +175,18 @@ def import_questions_csv(
                 duplicates += 1
             else:
                 errors.append({"row": row_number, "error": exc.detail})
-        except (ValueError, TypeError, KeyError, json.JSONDecodeError, ValidationError) as exc:
+        except ValidationError as exc:
+            db.rollback()
+            message = "; ".join(f"{'.'.join(map(str, issue['loc']))}: {issue['msg']}" for issue in exc.errors(include_input=False, include_context=False, include_url=False))
+            errors.append({"row": row_number, "error": message})
+        except (ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
             db.rollback()
             errors.append({"row": row_number, "error": str(exc)})
+    db.add(AuditEvent(actor_user_id=_editor.id, college_id=_editor.college_id,
+        action="question.csv_imported", resource_type="question_import",
+        event_data={"rows_processed": len(rows), "questions_created": created,
+                    "duplicates_skipped": duplicates, "rows_rejected": len(errors)}))
+    db.commit()
     return {"processed": len(rows), "created": created, "duplicates": duplicates, "errors": errors}
 
 

@@ -13,6 +13,7 @@ from app.core import config
 from app.core.database import Base
 from app.core.deps import get_current_user
 from app.models import AuthIdentity, User
+from app.services.auth_sessions import record_session
 
 
 class CurrentUserDependencyTests(unittest.TestCase):
@@ -31,6 +32,9 @@ class CurrentUserDependencyTests(unittest.TestCase):
             email_at_link="mapped@example.com",
             email_verified_at=datetime.now(timezone.utc),
         ))
+        self.legacy_session = record_session(self.db, self.user, provider="legacy")
+        self.provider_id = str(uuid4())
+        record_session(self.db, self.user, provider="supabase", provider_session_id=self.provider_id)
         self.db.commit()
         self.old_mode = config.AUTH_MODE
 
@@ -44,13 +48,13 @@ class CurrentUserDependencyTests(unittest.TestCase):
 
     def test_legacy_mode_keeps_existing_app_token_path(self):
         config.AUTH_MODE = "legacy"
-        with patch("app.core.deps.decode_access_token", return_value=self.user.id):
+        with patch("app.core.deps.decode_access_token", return_value=self.user.id), patch("app.core.deps.decode_access_token_claims", return_value={"sid": self.legacy_session.id}):
             user = get_current_user(self._creds("legacy-token"), self.db)
         self.assertEqual(user.id, self.user.id)
 
     def test_hybrid_mode_maps_verified_supabase_subject_to_internal_id(self):
         config.AUTH_MODE = "hybrid"
-        claims = {"sub": self.subject, "email": "mapped@example.com"}
+        claims = {"sub": self.subject, "email": "mapped@example.com", "session_id": self.provider_id}
         with patch("app.core.deps.decode_access_token", return_value=None), \
              patch("app.core.deps.has_supabase_issuer", return_value=True), \
              patch("app.core.deps.decode_supabase_access_token", return_value=claims):
@@ -76,7 +80,7 @@ class CurrentUserDependencyTests(unittest.TestCase):
 
     def test_unmapped_supabase_subject_fails_closed(self):
         config.AUTH_MODE = "hybrid"
-        claims = {"sub": str(uuid4()), "email": "mapped@example.com"}
+        claims = {"sub": str(uuid4()), "email": "mapped@example.com", "session_id": self.provider_id}
         with patch("app.core.deps.decode_access_token", return_value=None), \
              patch("app.core.deps.has_supabase_issuer", return_value=True), \
              patch("app.core.deps.decode_supabase_access_token", return_value=claims):

@@ -1,120 +1,163 @@
+import { readStudyFeatures } from "../../scripts/source-contracts.mjs";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { fileURLToPath } from "node:url";
-import { dirname, resolve } from "node:path";
+import { runInNewContext } from "node:vm";
 import test from "node:test";
+import postcss from "postcss";
 
-const here = dirname(fileURLToPath(import.meta.url));
-const src = resolve(here, "..");
-const read = (path) => readFileSync(resolve(src, path), "utf8");
-
-const paletteNames = [
-  "lavender-orbit",
-  "peach-soda",
-  "ocean-pop",
-  "mint-arcade",
-  "berry-blossom",
-  "graphite-neon",
-];
-
-function themeBlocks(css) {
-  const clean = css.replace(/\/\*[\s\S]*?\*\//g, "");
-  const blocks = [];
-  for (const match of clean.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const selector = match[1].trim();
-    if (!selector.includes(":root")) continue;
-    const declarations = Object.fromEntries(
-      [...match[2].matchAll(/(--[\w-]+)\s*:\s*([^;]+);/g)].map((item) => [item[1], item[2].trim()]),
-    );
-    blocks.push({ selector, declarations });
-  }
-  return blocks;
+const read = (path) =>
+  readFileSync(new URL("../" + path, import.meta.url), "utf8");
+const tokensCss = read("styles/tokens.css");
+const sheet = postcss.parse(tokensCss);
+function tokensFor(mode) {
+  const values = {};
+  sheet.walkRules((rule) => {
+    if (
+      rule.selector === ":root" ||
+      (mode === "dark" && rule.selector === ':root[data-theme="dark"]')
+    )
+      for (const node of rule.nodes)
+        if (node.type === "decl") values[node.prop] = node.value;
+  });
+  return values;
 }
-
-function tokensFor(blocks, mode, palette) {
-  const tokens = {};
-  const apply = (selector) => {
-    const block = blocks.find((item) => item.selector === selector);
-    if (block) Object.assign(tokens, block.declarations);
-  };
-  apply(":root");
-  if (mode === "dark") apply(':root[data-theme="dark"]');
-  if (palette !== "lavender-orbit") apply(`:root[data-palette="${palette}"]`);
-  if (mode === "dark" && palette !== "lavender-orbit") {
-    apply(`:root[data-theme="dark"][data-palette="${palette}"]`);
-  }
-  return tokens;
-}
-
 function luminance(hex) {
-  if (!/^#[\da-f]{6}$/i.test(hex || "")) return null;
-  const channel = [1, 3, 5].map((offset) => parseInt(hex.slice(offset, offset + 2), 16) / 255);
-  const linear = channel.map((value) => value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4);
-  return 0.2126 * linear[0] + 0.7152 * linear[1] + 0.0722 * linear[2];
+  assert.match(hex, /^#[\da-f]{6}$/i);
+  const c = [1, 3, 5]
+    .map((i) => parseInt(hex.slice(i, i + 2), 16) / 255)
+    .map((v) => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+}
+function contrast(a, b) {
+  const x = luminance(a),
+    y = luminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-function contrastRatio(foreground, background) {
-  const a = luminance(foreground);
-  const b = luminance(background);
-  assert.notEqual(a, null, `invalid foreground colour: ${foreground}`);
-  assert.notEqual(b, null, `invalid background colour: ${background}`);
-  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
-}
-
-test("six named palettes define both light and dark semantic colour systems", () => {
-  const tokensCss = read("styles/tokens.css");
-  const blocks = themeBlocks(tokensCss);
-  for (const name of paletteNames) {
-    if (name !== "lavender-orbit") {
-      assert.ok(blocks.some((block) => block.selector === `:root[data-palette="${name}"]`), `missing light palette ${name}`);
-      assert.ok(blocks.some((block) => block.selector === `:root[data-theme="dark"][data-palette="${name}"]`), `missing dark palette ${name}`);
-    }
-  }
-  assert.match(tokensCss, /--bg:\s*var\(--color-bg\)/);
-  assert.match(tokensCss, /--accent:\s*var\(--color-accent\)/);
-  assert.match(tokensCss, /--line:\s*var\(--color-border\)/);
+test("one coordinated theme defines only light and dark colour systems", () => {
+  const roots = [];
+  sheet.walkRules((rule) => {
+    if (rule.selector.includes(":root")) roots.push(rule.selector);
+  });
+  assert.deepEqual(roots, [":root", ':root[data-theme="dark"]']);
+  assert.doesNotMatch(tokensCss, /data-palette/);
+  assert.match(tokensCss, /--font-display:\s*var\(--font-sans\)/);
+  const hook = read("app/useWorkspaceShell.js"),
+    pages = readStudyFeatures() + read("features/settings/SettingsPage.jsx"),
+    controller = read("app/useWorkspaceController.js");
+  assert.doesNotMatch(
+    hook + pages + controller,
+    /THEME_PALETTES|PALETTE_OPTIONS|setPalette|readPalette/,
+  );
+  assert.match(hook, /localStorage\.removeItem\("acadbud_palette_v1"\)/);
+  assert.match(hook, /root\.dataset\.theme = resolved/);
+  assert.match(pages, /setTheme\(key\)/);
 });
 
-test("primary text, accents and sidebar text meet AA contrast across all twelve palette-mode combinations", () => {
-  const blocks = themeBlocks(read("styles/tokens.css"));
-  const checks = [
-    ["--color-text", ["--color-bg", "--color-surface", "--color-surface-2"]],
-    ["--color-text-muted", ["--color-bg", "--color-surface", "--color-surface-2"]],
-    ["--color-accent", ["--color-bg", "--color-surface", "--color-surface-2"]],
-    ["--color-accent-ink", ["--color-accent-soft"]],
-    ["--color-on-accent", ["--color-accent"]],
-    ["--color-sidebar-text", ["--color-sidebar"]],
-    ["--color-sidebar-muted", ["--color-sidebar"]],
-    ["--color-secondary-ink", ["--color-secondary-soft"]],
-    ["--color-on-secondary", ["--color-secondary"]],
+test("text and status colours meet AA contrast in both display modes", () => {
+  const textSurfaces = [
+    "--color-bg",
+    "--color-surface",
+    "--color-surface-2",
+    "--color-surface-raised",
+    "--color-input",
   ];
-  for (const palette of paletteNames) {
-    for (const mode of ["light", "dark"]) {
-      const tokens = tokensFor(blocks, mode, palette);
-      for (const [foreground, backgrounds] of checks) {
-        for (const background of backgrounds) {
-          const ratio = contrastRatio(tokens[foreground], tokens[background]);
-          assert.ok(ratio >= 4.5, `${palette}/${mode}: ${foreground} on ${background} is ${ratio.toFixed(2)}:1`);
-        }
-      }
+  const pairs = [
+    ...["--color-text", "--color-text-muted", "--color-accent"].flatMap((ink) =>
+      textSurfaces.map((surface) => [ink, surface]),
+    ),
+    ["--color-on-action", "--color-action"],
+    ["--color-on-action", "--color-action-hover"],
+    ["--color-accent-ink", "--color-accent-soft"],
+    ["--color-on-accent", "--color-accent"],
+    ["--color-secondary-ink", "--color-secondary-soft"],
+    ["--color-on-secondary", "--color-secondary"],
+    ["--color-positive", "--color-positive-soft"],
+    ["--color-danger", "--color-danger-soft"],
+    ["--color-warning-ink", "--color-warning-soft"],
+    ["--color-tertiary-ink", "--color-tertiary-soft"],
+    ["--color-quaternary-ink", "--color-quaternary-soft"],
+    ["--color-info-ink", "--color-info-soft"],
+    ...["--color-sidebar-text", "--color-sidebar-muted"].flatMap((ink) =>
+      [
+        "--color-sidebar",
+        "--color-sidebar-2",
+        "--color-sidebar-raised",
+        "--color-sidebar-selected",
+      ].map((surface) => [ink, surface]),
+    ),
+    ["--study-panel-text", "--study-panel"],
+    ["--study-panel-muted", "--study-panel"],
+    ["--study-panel-action-ink", "--study-panel-action"],
+  ];
+  for (const mode of ["light", "dark"]) {
+    const t = tokensFor(mode);
+    for (const [ink, surface] of pairs)
+      assert.ok(
+        contrast(t[ink], t[surface]) >= 4.5,
+        `${mode}: ${ink} on ${surface} = ${contrast(t[ink], t[surface]).toFixed(2)}:1`,
+      );
+    for (const [ink, surface] of [
+      ["--color-border-strong", "--color-input"],
+      ["--color-progress", "--color-track"],
+    ])
+      assert.ok(
+        contrast(t[ink], t[surface]) >= 3,
+        `${mode}: ${ink} must be distinguishable on ${surface}`,
+      );
+  }
+});
+
+function boot(file, savedMode, prefersDark, blocked = false) {
+  const script = readFileSync(new URL(file, import.meta.url), "utf8").match(
+    /<script>([\s\S]*?)<\/script>/,
+  )[1];
+  const saved = new Map([
+    ["acadbud_theme_v2", savedMode],
+    ["acadbud_palette_v1", "peach-soda"],
+  ]);
+  const root = {
+    dataset: { theme: "light", palette: "peach-soda" },
+    style: {},
+    removeAttribute(name) {
+      if (name === "data-palette") delete this.dataset.palette;
+    },
+  };
+  const meta = {};
+  runInNewContext(script, {
+    document: { documentElement: root, querySelector: () => meta },
+    localStorage: {
+      getItem: (key) => {
+        if (blocked) throw new Error("Storage disabled");
+        return saved.get(key) || null;
+      },
+      removeItem: (key) => saved.delete(key),
+    },
+    matchMedia: () => ({ matches: prefersDark }),
+  });
+  return { root, saved, meta };
+}
+
+test("the application entry resolves saved and system modes before paint and discard retired palettes", () => {
+  for (const file of ["../../index.html"]) {
+    for (const [savedMode, dark, expected] of [
+      ["light", true, "light"],
+      ["dark", false, "dark"],
+      ["system", true, "dark"],
+      ["system", false, "light"],
+      ["invalid", true, "dark"],
+    ]) {
+      const { root, saved, meta } = boot(file, savedMode, dark);
+      assert.equal(root.dataset.theme, expected);
+      assert.equal(root.style.colorScheme, expected);
+      assert.equal(root.dataset.palette, undefined);
+      assert.equal(saved.has("acadbud_palette_v1"), false);
+      assert.equal(meta.content, tokensFor(expected)["--color-bg"]);
     }
   }
 });
 
-test("appearance preferences persist the selected palette and display mode separately", () => {
-  const hook = read("app/useWorkspaceShell.js");
-  const controller = read("app/useWorkspaceController.js");
-  const shell = read("components/layout/FreshAppShell.jsx");
-  const pages = read("features/fresh/FreshWorkspacePages.jsx");
-  assert.match(hook, /localStorage\.getItem\("acadbud_theme_v2"\)/);
-  assert.match(hook, /localStorage\.getItem\("acadbud_palette_v1"\)/);
-  assert.match(hook, /root\.dataset\.palette = palette/);
-  assert.match(hook, /localStorage\.setItem\("acadbud_palette_v1", palette\)/);
-  assert.match(controller, /setPalette/);
-  assert.match(controller, /palette,/);
-  assert.match(shell, /data-palette=\{palette\}/);
-  for (const label of ["Lavender Orbit", "Peach Soda", "Ocean Pop", "Mint Arcade", "Berry Blossom", "Graphite Neon"]) {
-    assert.ok(pages.includes(label), `missing appearance selection ${label}`);
-  }
-  assert.match(pages, /\[\["system", "System", "Follows your device"\], \["light", "Light", "Bright and airy"\], \["dark", "Dark", "Easy on the eyes"\]\]/);
+test("blocked browser storage still opens the readable light theme", () => {
+  for (const file of ["../../index.html"])
+    assert.equal(boot(file, "dark", true, true).root.dataset.theme, "light");
 });

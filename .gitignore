@@ -41,3 +41,11 @@ frontend/.css-step1-preview/
 secrets/
 private/
 backend/private_pdf_imports/
+
+# Disposable UI verification bundles
+frontend/.workspace-render-check/
+frontend/.workspace-interaction-check/
+
+# Disposable dependency audit environment and isolated test artifacts
+backend/.audit-venv/
+backend/.test-tmp/

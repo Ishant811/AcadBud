@@ -51,3 +51,16 @@ from app.models.quiz_attempt import QuizAttempt, QuizAttemptQuestion
 
 from app.models.revision_schedule import RevisionSchedule
 from app.models.classroom_assessment import ClassroomAssessment
+
+from app.models.student_subject_enrollment import StudentSubjectEnrollment
+from app.models.flashcard import Flashcard, FlashcardReview
+from app.models.preferences import UserPreferences, CollegePreferences
+from app.models.auth_session import AuthSession, AccountSecurityState
+
+from app.models.curriculum_package import CurriculumPackage
+from app.models.account_deletion_case import AccountDeletionCase
+
+# Register once, after the model registry is complete. Every explicit audit
+# writer (HTTP handlers, services and scripts) uses the same safe boundary.
+from app.services.audit import install_audit_hooks
+install_audit_hooks()

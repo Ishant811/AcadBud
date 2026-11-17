@@ -2,6 +2,7 @@ export function createOnboardingApi(api) {
   return {
     listUniversities: () => api("/catalog/universities"),
     listColleges: () => api("/catalog/colleges"),
+    collegeSupport: (collegeId) => api(`/catalog/colleges/${collegeId}/support`),
     listCohorts: (collegeId) =>
       api(`/catalog/cohorts?college_id=${encodeURIComponent(collegeId)}`),
     saveStudyProfile: (body) =>

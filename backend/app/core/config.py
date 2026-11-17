@@ -4,6 +4,8 @@ from pathlib import Path
 from urllib.parse import parse_qsl, quote, urlencode, urlparse, urlunparse
 
 from dotenv import load_dotenv
+from app.core.production import validate_database_tls, validate_production_origins, validate_provider_url
+from app.core.parser_sandbox import configured_parser_mode
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 
@@ -27,6 +29,9 @@ def normalize_database_url(url: str) -> str:
 
 
 APP_ENV = os.getenv("APP_ENV", "development").strip().lower()
+if APP_ENV not in {"development", "test", "production"}:
+    raise RuntimeError("APP_ENV must be development, test or production. Use production for hosted staging environments.")
+PARSER_SANDBOX_MODE = configured_parser_mode(APP_ENV, os.getenv("PARSER_SANDBOX_MODE"))
 _raw_database_url = os.getenv("DATABASE_URL", "").strip()
 if APP_ENV == "production" and not _raw_database_url:
     raise RuntimeError("DATABASE_URL is required when APP_ENV=production; refusing to start on an implicit local SQLite database.")
@@ -35,6 +40,8 @@ DATABASE_URL = normalize_database_url(
 )
 if APP_ENV == "production" and DATABASE_URL.startswith("sqlite:"):
     raise RuntimeError("SQLite is not supported for production AcadBud deployments. Configure Supabase PostgreSQL in DATABASE_URL.")
+if APP_ENV == "production":
+    validate_database_tls(DATABASE_URL)
 # NullPool is suitable for serverless functions. Long-lived hosts can choose
 # DATABASE_POOL_MODE=default to reuse database connections.
 DATABASE_POOL_MODE = os.getenv("DATABASE_POOL_MODE", "null").strip().lower()
@@ -106,10 +113,13 @@ AUTO_CREATE_SCHEMA = False
 _cors_value = os.getenv("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173")
 CORS_ORIGINS = [origin.strip() for origin in _cors_value.split(",") if origin.strip()]
 if APP_ENV == "production":
-    if not CORS_ORIGINS or "*" in CORS_ORIGINS:
-        raise RuntimeError("Production CORS_ORIGINS must contain the exact Vercel site origin; wildcard CORS is not allowed.")
-    if any("localhost" in origin or "127.0.0.1" in origin for origin in CORS_ORIGINS):
-        raise RuntimeError("Remove localhost origins from production CORS_ORIGINS.")
+    validate_production_origins(CORS_ORIGINS)
+    validate_provider_url(SUPABASE_URL, "SUPABASE_URL", origin_only=True)
+    if AUTH_MODE in {"hybrid", "supabase"}:
+        validate_provider_url(SUPABASE_AUTH_ISSUER, "SUPABASE_AUTH_ISSUER")
+        validate_provider_url(SUPABASE_AUTH_JWKS_URL, "SUPABASE_AUTH_JWKS_URL")
+    if TURNSTILE_REQUIRED and (not TURNSTILE_SECRET_KEY or not TURNSTILE_EXPECTED_HOSTNAMES):
+        raise RuntimeError("Required Turnstile needs TURNSTILE_SECRET_KEY and TURNSTILE_EXPECTED_HOSTNAMES before production startup.")
 
 UPLOAD_DIR = BACKEND_DIR / "uploads"  # local question images are saved here
 
@@ -164,3 +174,6 @@ PDF_IMPORT_DIR = (_pdf_dir if _pdf_dir.is_absolute() else BACKEND_DIR / _pdf_dir
 MAX_PDF_BYTES = max(1024 * 1024, int(os.getenv("MAX_PDF_BYTES", str(10 * 1024 * 1024))))
 MAX_PDF_PAGES = max(1, int(os.getenv("MAX_PDF_PAGES", "80")))
 PDF_OCR_ENABLED = os.getenv("PDF_OCR_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+PDF_EXTRACTION_TIMEOUT_SECONDS = max(5, min(600, int(os.getenv("PDF_EXTRACTION_TIMEOUT_SECONDS", "180"))))
+PDF_WORKER_BATCH_SIZE = max(1, min(100, int(os.getenv("PDF_WORKER_BATCH_SIZE", "20"))))
+PDF_WORKER_LEASE_SECONDS = max(PDF_EXTRACTION_TIMEOUT_SECONDS + 120, int(os.getenv("PDF_WORKER_LEASE_SECONDS", "900")))

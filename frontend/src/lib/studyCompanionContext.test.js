@@ -16,7 +16,7 @@ test("topic context preserves the source route and distinguishes official metada
     topic: { id: 31, name: "Eigenvalues", code: "MA-3.2", description: "Eigenvalues and eigenvectors" },
   });
   assert.equal(context.kind, "topic");
-  assert.match(context.material, /Source: AcadBud Syllabus Studio/);
+  assert.match(context.material, /Source: AcadBud syllabus/);
   assert.match(context.material, /Official summary: Eigenvalues and eigenvectors/);
   assert.deepEqual(context.returnTo, { page: "subjects", query: { subject_id: 12, topic_id: 31 } });
 });

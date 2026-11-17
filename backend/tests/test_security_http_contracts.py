@@ -18,7 +18,7 @@ from app.core.deps import get_current_user, get_optional_current_user
 from app.main import app
 from app.models import (
     Bookmark, ClassMembership, College, CollegeAdminGrant, CollegeSyllabusSelection, CollegeTopicOverride, Cohort, FacultyAssignment,
-    PlatformAdmin, Progress, Program, Question, StudyPlanItem, StudentStudyProfile, Subject,
+    PlatformAdmin, Progress, Program, Question, StudyPlanItem, SemesterOffering, StudentSubjectEnrollment, StudentStudyProfile, Subject,
     SyllabusVersion, SyllabusVersionSubject, SyllabusVersionTopic,
     SyllabusVersionUnit, Topic, Unit, User,
 )
@@ -40,9 +40,11 @@ class SecurityHttpContractTests(unittest.TestCase):
         self.platform_admin = User(email="http-platform-admin@example.test", password_hash="x", college_id=self.college_a.id)
         self.unscoped_student = User(email="http-unscoped@example.test", password_hash="x", college_id=self.college_a.id)
         self.db.add_all([self.student, self.college_admin, self.platform_admin, self.unscoped_student]); self.db.flush()
+        self.offering = SemesterOffering(cohort_id=self.cohort_a.id, semester=1, academic_year="2026-2027", is_active=True)
+        self.db.add(self.offering)
         self.db.add_all([
             ClassMembership(user_id=self.student.id, cohort_id=self.cohort_a.id, role="student", is_active=True),
-            StudentStudyProfile(user_id=self.student.id, college_id=self.college_a.id, cohort_id=self.cohort_a.id, setup_complete=True),
+            StudentStudyProfile(user_id=self.student.id, college_id=self.college_a.id, cohort_id=self.cohort_a.id, semester=1, setup_complete=True),
             CollegeAdminGrant(user_id=self.college_admin.id, college_id=self.college_a.id, granted_by_user_id=self.platform_admin.id),
             PlatformAdmin(user_id=self.platform_admin.id),
         ])
@@ -70,6 +72,8 @@ class SecurityHttpContractTests(unittest.TestCase):
             SyllabusVersionTopic(version_unit_id=restricted_unit.id, topic_id=self.other_topic.id, position=1),
         ])
         self.db.add(CollegeSyllabusSelection(cohort_id=self.cohort_a.id, syllabus_version_id=self.restricted_version.id, is_active=True, selected_by_user_id=self.platform_admin.id))
+        self.db.flush()
+        self.db.add(StudentSubjectEnrollment(user_id=self.student.id, semester_offering_id=self.offering.id, version_subject_id=restricted_subject.id, is_active=True))
         self.public_question = Question(topic_id=self.topic.id, exam_year=2025, exam_type="end-sem", question_no="Q1", question_text="unique public marker", marks=2, category="pyq", is_public=True, paper_code="HTTP-PUB-2025", answer_text="secret answer", solution_text="secret solution")
         self.private_question = Question(topic_id=self.topic.id, exam_year=2025, exam_type="end-sem", question_no="Q2", question_text="unique private marker", marks=2, category="pyq", is_public=False, answer_text="private answer")
         self.db.add_all([self.public_question, self.private_question]); self.db.commit()
@@ -104,7 +108,10 @@ class SecurityHttpContractTests(unittest.TestCase):
         os.environ["SECRET_KEY"] = "test-secret-key-that-is-long-enough-for-local-tests-123456"
         config.AUTH_MODE = "legacy"
         try:
-            token = create_access_token(self.student.id)
+            from app.services.auth_sessions import record_session
+            session = record_session(self.db, self.student, provider="legacy")
+            self.db.commit()
+            token = create_access_token(self.student.id, session_id=session.id)
             valid = self.client.get("/me/context", headers={"Authorization": f"Bearer {token}"})
             self.assertEqual(valid.status_code, 200, valid.text)
             self.assertEqual(valid.json()["user"]["id"], self.student.id)
@@ -147,7 +154,7 @@ class SecurityHttpContractTests(unittest.TestCase):
             user_id=self.unscoped_student.id,
             college_id=self.college_a.id,
             cohort_id=self.cohort_a.id,
-            setup_complete=True,
+            semester=1, setup_complete=True,
         ))
         self.db.commit()
         self.current_user[0] = self.unscoped_student
@@ -184,7 +191,7 @@ class SecurityHttpContractTests(unittest.TestCase):
             user_id=self.unscoped_student.id,
             college_id=self.college_a.id,
             cohort_id=self.cohort_a.id,
-            setup_complete=True,
+            semester=1, setup_complete=True,
         ))
         self.db.commit()
         self.current_user[0] = self.unscoped_student
@@ -227,7 +234,7 @@ class SecurityHttpContractTests(unittest.TestCase):
 
         response = self.client.get("/subjects")
         self.assertEqual(response.status_code, 200, response.text)
-        self.assertIn(self.subject.id, {item["id"] for item in response.json()})
+        self.assertNotIn(self.subject.id, {item["id"] for item in response.json()})
 
     def test_college_admin_syllabus_view_requires_explicit_granted_cohort_context(self):
         self.current_user[0] = self.college_admin
@@ -329,6 +336,10 @@ class SecurityHttpContractTests(unittest.TestCase):
         self.assertEqual(response.status_code, 422, response.text)
 
     def test_answer_reveal_returns_only_verified_content_and_edits_invalidate_verification(self):
+        # The student can reveal answers only for questions attached to a topic
+        # in their individually selected subject syllabus.
+        self.public_question.topic_id = self.other_topic.id
+        self.db.commit()
         self.current_user[0] = self.student
         before = self.client.get(f"/questions/{self.public_question.id}/answer")
         self.assertEqual(before.status_code, 200, before.text)
@@ -593,6 +604,68 @@ class SecurityHttpContractTests(unittest.TestCase):
         self.current_user[0] = self.college_admin
         denied = self.client.put(f"/admin/cohorts/{self.cohort_a.id}/syllabus-selection", json={"syllabus_version_id": self.public_version.id})
         self.assertEqual(denied.status_code, 403, denied.text)
+
+
+    def test_audit_http_flow_explains_real_edit_and_enforces_college_scope(self):
+        from app.models import AuditEvent
+        self.current_user[0] = self.platform_admin
+        edited = self.client.patch(f"/questions/{self.public_question.id}", json={"marks": 5})
+        self.assertEqual(edited.status_code, 200, edited.text)
+        response = self.client.get("/admin/audit-events", params={"category": "content", "resource_type": "question"})
+        self.assertEqual(response.status_code, 200, response.text)
+        item = next(row for row in response.json()["items"] if row["action"] == "question.updated")
+        change = next(row for row in item["changes"] if row["field"] == "marks")
+        self.assertEqual((change["before"], change["after"]), (2, 5))
+        self.assertNotIn("secret answer", response.text)
+        self.assertNotIn("secret solution", response.text)
+        self.assertTrue(item["created_at"].endswith("+00:00") or item["created_at"].endswith("Z"))
+        invalid = self.client.get("/admin/audit-events", params={"category": "invented"})
+        self.assertEqual(invalid.status_code, 422)
+
+        self.db.add_all([
+            AuditEvent(actor_user_id=self.platform_admin.id, college_id=self.college_a.id, action="announcement.published", resource_type="announcement", resource_id="101"),
+            AuditEvent(actor_user_id=self.platform_admin.id, college_id=self.college_b.id, action="faculty_assignment.created", resource_type="faculty_assignment", resource_id="999"),
+        ])
+        self.db.commit()
+        self.current_user[0] = self.college_admin
+        scoped = self.client.get(f"/admin/college-admin/colleges/{self.college_a.id}/audit-events", params={"college_id": self.college_b.id})
+        self.assertEqual(scoped.status_code, 200, scoped.text)
+        self.assertTrue(all(row["college_id"] == self.college_a.id for row in scoped.json()["items"]))
+        self.assertNotIn("faculty_assignment.created", [row["value"] for row in scoped.json()["filter_options"]["actions"]])
+        denied = self.client.get("/admin/audit-events")
+        self.assertEqual(denied.status_code, 403)
+        denied_college = self.client.get(f"/admin/college-admin/colleges/{self.college_b.id}/audit-events")
+        self.assertEqual(denied_college.status_code, 404)
+
+
+    def test_preferences_and_institution_settings_have_real_http_boundaries(self):
+        self.current_user[0] = self.student
+        defaults = self.client.get("/me/preferences")
+        self.assertEqual(defaults.status_code, 200, defaults.text)
+        self.assertEqual(defaults.json()["study_items_per_day"], 2)
+        saved = self.client.patch("/me/preferences", json={"study_items_per_day": 4, "reading_size": "large"})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        self.assertEqual(self.client.get("/me/preferences").json()["study_items_per_day"], 4)
+        self.assertEqual(self.client.patch("/me/preferences", json={"user_id": self.platform_admin.id}).status_code, 422)
+        self.assertEqual(self.client.patch("/me/profile", json={"full_name": "Student Name", "role": "admin"}).status_code, 422)
+        renamed = self.client.patch("/me/profile", json={"full_name": "Student Name"})
+        self.assertEqual(renamed.status_code, 200, renamed.text)
+        self.assertEqual(renamed.json()["full_name"], "Student Name")
+        denied = self.client.patch(f"/admin/college-admin/colleges/{self.college_a.id}/settings", json={"welcome_note": "not authorised"})
+        self.assertEqual(denied.status_code, 404)
+        backup = self.client.get("/me/study-backup")
+        self.assertEqual(backup.status_code, 200, backup.text)
+        self.assertNotIn("password_hash", backup.text)
+        self.current_user[0] = self.college_admin
+        saved = self.client.patch(f"/admin/college-admin/colleges/{self.college_a.id}/settings", json={"welcome_note": "Contact your coordinator", "access_requests_enabled": False})
+        self.assertEqual(saved.status_code, 200, saved.text)
+        denied = self.client.get(f"/admin/college-admin/colleges/{self.college_b.id}/settings")
+        self.assertEqual(denied.status_code, 404)
+        self.current_user[0] = None
+        public = self.client.get(f"/catalog/colleges/{self.college_a.id}/support")
+        self.assertEqual(public.status_code, 200, public.text)
+        self.assertEqual(public.json()["welcome_note"], "Contact your coordinator")
+        self.assertNotIn("user_id", public.json())
 
 
 if __name__ == "__main__":

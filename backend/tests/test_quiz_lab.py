@@ -14,7 +14,7 @@ if "bcrypt" not in sys.modules and importlib.util.find_spec("bcrypt") is None:
 from app.core.database import Base
 from app.models import (
     ClassMembership, College, CollegeSyllabusSelection, Cohort, PracticeAttempt,
-    Program, Question, QuizAttempt, StudentStudyProfile, Subject, SyllabusVersion,
+    Program, Question, QuizAttempt, SemesterOffering, StudentStudyProfile, StudentSubjectEnrollment, Subject, SyllabusVersion,
     SyllabusVersionSubject, SyllabusVersionTopic, SyllabusVersionUnit, Topic, Unit, User,
 )
 from app.routers.quizzes import (
@@ -72,7 +72,11 @@ class QuizLabTests(unittest.TestCase):
         self.db.add(vu); self.db.flush()
         self.db.add(SyllabusVersionTopic(version_unit_id=vu.id, topic_id=self.topic.id, position=1))
         self.db.add(CollegeSyllabusSelection(cohort_id=self.cohort.id, syllabus_version_id=version.id, is_active=True))
-        self.db.add(StudentStudyProfile(user_id=self.user.id, college_id=self.college.id, cohort_id=self.cohort.id, setup_complete=True))
+        offering = SemesterOffering(cohort_id=self.cohort.id, semester=1, academic_year="2026-2027", is_active=True)
+        self.db.add(offering)
+        self.db.add(StudentStudyProfile(user_id=self.user.id, college_id=self.college.id, cohort_id=self.cohort.id, semester=1, setup_complete=True))
+        self.db.flush()
+        self.db.add(StudentSubjectEnrollment(user_id=self.user.id, semester_offering_id=offering.id, version_subject_id=vs.id, is_active=True))
         self.db.commit()
 
     def tearDown(self):

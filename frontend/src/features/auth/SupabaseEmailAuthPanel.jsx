@@ -1,13 +1,13 @@
+import { completePasswordRecovery } from "@/lib/auth/passwordRecovery.js";
+import { createApiClient } from "@/lib/api/client.js";
+import { createAuthApi } from "@/lib/api/auth.js";
+import { createAccountApi } from "@/lib/api/account.js";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowRight } from "lucide-react";
-import { AUTH_REDIRECT_URL, getAuthRedirectUrl, SUPABASE_AUTH_CONFIGURED } from "@/lib/auth/config.js";
+import { ArrowLeft, ArrowRight, CheckCircle2, Eye, EyeOff, KeyRound, Mail, ShieldCheck } from "lucide-react";
+import { AUTH_REDIRECT_URL, getAuthRedirectUrl, SUPABASE_AUTH_CONFIGURED, TURNSTILE_REQUIRED } from "@/lib/auth/config.js";
 import { supabaseAuth } from "@/lib/auth/supabaseAuthInstance.js";
-import { AuthFeedback } from "./components/AuthFeedback.jsx";
-import { EmailPasswordForm } from "./components/EmailPasswordForm.jsx";
-import { EmailOtpForm } from "./components/EmailOtpForm.jsx";
-import { PasswordRecoveryForm } from "./components/PasswordRecoveryForm.jsx";
-import { ExistingAccountLinkForm } from "./components/ExistingAccountLinkForm.jsx";
-import { InvitationTokenForm } from "./components/InvitationTokenForm.jsx";
+import { TurnstileWidget } from "@/features/auth/components/TurnstileWidget.jsx";
+import { markSignupJourneyPending } from "@/lib/auth/signupJourney.js";
 
 const PENDING_INVITATION_KEY = "acadbud_pending_invitation";
 const PENDING_INVITATION_TTL_MS = 30 * 60 * 1000;
@@ -56,7 +56,7 @@ function authErrorMessage(error) {
  * Email/password, verification OTP and password recovery UI.
  * Provider calls live in supabaseAuthClient; this component owns only view state.
  */
-export function SupabaseEmailAuthPanel({
+export default function SupabaseEmailAuthPanel({
   initialMode = "register",
   registrationMode = "invite_only",
   onBack,
@@ -65,11 +65,15 @@ export function SupabaseEmailAuthPanel({
   authConfigured = SUPABASE_AUTH_CONFIGURED,
 }) {
   const [view, setView] = useState(initialMode);
+  const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [signupPasswordConfirmation, setSignupPasswordConfirmation] = useState("");
   const [passwordConfirmation, setPasswordConfirmation] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
   const [otp, setOtp] = useState("");
   const [captchaToken, setCaptchaToken] = useState("");
+  const [captchaResetKey, setCaptchaResetKey] = useState(0);
   const [invitationToken, setInvitationToken] = useState(readPendingInvitation);
   const [legacyPassword, setLegacyPassword] = useState("");
   const [busy, setBusy] = useState(() => {
@@ -79,6 +83,7 @@ export function SupabaseEmailAuthPanel({
   });
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [signupFlowActive, setSignupFlowActive] = useState(false);
   const [verifiedSession, setVerifiedSession] = useState(null);
   const signupPasswordRef = useRef("");
   const handledUrlTokenRef = useRef(false);
@@ -178,6 +183,11 @@ export function SupabaseEmailAuthPanel({
     setError("");
     setSuccess("");
     try {
+      const normalizedName = fullName.trim().replace(/\s+/g, " ");
+      if (normalizedName.length < 2) throw new Error("Enter your full name (at least 2 characters).");
+      if (normalizedName.length > 120) throw new Error("Your name must be 120 characters or fewer.");
+      if (password !== signupPasswordConfirmation) throw new Error("The passwords do not match.");
+      if (password.length < 8) throw new Error("Use a password with at least 8 characters.");
       if (registrationMode !== "open" && !invitationToken.trim()) {
         throw new Error("An invitation token is required while beta registration is restricted.");
       }
@@ -185,6 +195,7 @@ export function SupabaseEmailAuthPanel({
       const result = await supabaseAuth.signUp({
         email: normalizedEmail,
         password,
+        fullName: normalizedName,
         redirectTo: AUTH_REDIRECT_URL || getAuthRedirectUrl(),
         invitationToken: invitationToken.trim() || undefined,
         captchaToken: captchaToken || undefined,
@@ -196,13 +207,19 @@ export function SupabaseEmailAuthPanel({
       }
       signupPasswordRef.current = password;
       setEmail(normalizedEmail);
+      setFullName(normalizedName);
       savePendingInvitation(invitationToken.trim());
       setPassword("");
+      setSignupPasswordConfirmation("");
+      setSignupFlowActive(true);
+      markSignupJourneyPending();
       setView("verify_signup");
       setSuccess("Check your inbox for the verification code. Enter it below to confirm your email.");
     } catch (authError) {
       setError(authErrorMessage(authError));
     } finally {
+      setCaptchaToken("");
+      setCaptchaResetKey((value) => value + 1);
       setBusy(false);
     }
   }
@@ -286,13 +303,18 @@ export function SupabaseEmailAuthPanel({
     try {
       if (password !== passwordConfirmation) throw new Error("The passwords do not match.");
       if (password.length < 8) throw new Error("Use a password with at least 8 characters.");
-      await supabaseAuth.updatePassword({ password });
-      try { await supabaseAuth.signOut({ scope: "local" }); } catch { supabaseAuth.clearSession(); }
+      const recovery = await completePasswordRecovery({
+        auth: supabaseAuth, password,
+        bootstrap: (token) => createAuthApi(createApiClient({ token })).bootstrapSupabaseIdentity(token),
+        revokeAll: (token) => createAccountApi(createApiClient({ token })).revokeSessions("all"),
+      });
       setPassword("");
       setPasswordConfirmation("");
       setVerifiedSession(null);
       setView("login");
-      setSuccess("Your password has been updated. Sign in using your new password.");
+      setSuccess(recovery.applicationRevoked && recovery.providerRevoked
+        ? "Your password has been updated and existing sessions were revoked. Sign in using your new password."
+        : "Your password has been updated. Sign in with the new password and check Account security: sign-out of all existing sessions could not be fully confirmed.");
     } catch (authError) {
       setError(authErrorMessage(authError));
     } finally {
@@ -399,123 +421,88 @@ export function SupabaseEmailAuthPanel({
   };
 
   const heading = {
-    register: ["STEP 1 · YOUR ACCOUNT", "Let's make this yours.", "Create your AcadBud account. We'll verify your email before granting access."],
-    login: ["WELCOME BACK", "Pick up where you left off.", "Sign in to return to your study space."],
-    verify_signup: ["CHECK YOUR INBOX", "Verify your email.", `Enter the code sent to ${email || "your email address"}.`],
+    register: ["STEP 1 / 5 · YOUR ACCOUNT", "Make this space yours.", "Create your account. Your email must be verified before access is linked."],
+    login: ["WELCOME BACK", "Pick up where you left off.", "Sign in to return to your study workspace."],
+    verify_signup: [signupFlowActive ? "STEP 2 / 5 · VERIFY EMAIL" : "CHECK YOUR INBOX", "Verify your email.", `Enter the code sent to ${email || "your email address"}.`],
     forgot_password: ["ACCOUNT RECOVERY", "Reset your password.", "We'll send a recovery message if an account matches that address."],
     verify_recovery: ["ACCOUNT RECOVERY", "Check your email.", `Enter the recovery code sent to ${email || "your email address"}.`],
     reset_password: ["ACCOUNT RECOVERY", "Choose a new password.", "Use a strong password you haven't used elsewhere."],
-    link_existing: ["PRESERVE YOUR ACADBUD DATA", "Link your existing account.", "Confirm the password you used for AcadBud before the authentication upgrade."],
-    retry_link: ["EMAIL VERIFIED", "Finish connecting your account.", "Your email is confirmed. Retry the connection once the backend is configured for Supabase authentication."],
-    pending_access: ["EMAIL VERIFIED", "One last step.", "Your email is confirmed. AcadBud access requires a valid invitation while registration is restricted."],
-  }[view] || ["ACADBud", "Continue to AcadBud.", ""];
+    link_existing: ["PRESERVE YOUR DATA", "Link your existing account.", "Confirm the password you previously used with AcadBud."],
+    retry_link: ["EMAIL VERIFIED", "Finish connecting your account.", "Your email is confirmed, but the account link needs another attempt."],
+    pending_access: ["EMAIL VERIFIED", "One last step.", "AcadBud access requires a valid invitation while registration is restricted."],
+  }[view] || ["ACADBUD", "Continue to AcadBud.", ""];
+  const registering = view === "register";
+  const busyLabel = busy ? "Please wait…" : "Continue";
+  const field = (id, label, props = {}) => <label className="fresh-provider-field" htmlFor={id}><span>{label}</span><input id={id} {...props} /></label>;
+  const signupProgressStep = view === "register" ? 1 : (view === "verify_signup" && signupFlowActive ? 2 : 0);
 
   return (
-    <div className="onboarding-account supabase-auth-panel">
-      <button className="onboarding-back" type="button" onClick={onBack} aria-label="Back to welcome">
-        <ArrowLeft size={17} aria-hidden="true" /> Back
-      </button>
-      <div className="auth-form-heading">
-        <span className="auth-kicker">{heading[0]}</span>
-        <h2>{heading[1]}</h2>
-        <p className="muted">{heading[2]}</p>
-      </div>
+    <div className="fresh-provider-auth">
+      {signupProgressStep > 0 && <div className="fresh-signup-progress" aria-label={`Signup step ${signupProgressStep} of 5`}>
+        <div className="fresh-signup-progress-copy"><span>ACCOUNT SETUP</span><b>STEP {signupProgressStep} OF 5</b></div>
+        <div className="fresh-signup-progress-track" aria-hidden="true">{[1, 2, 3, 4, 5].map((item) => <i key={item} className={item <= signupProgressStep ? "complete" : ""} />)}</div>
+        <div className="fresh-signup-progress-labels"><span className={signupProgressStep === 1 ? "active" : signupProgressStep > 1 ? "complete" : ""}>Account</span><span className={signupProgressStep === 2 ? "active" : ""}>Verify</span><span>Course</span><span>Preferences</span><span>Review</span></div>
+      </div>}
+      <header className="fresh-provider-heading">
+        <span className="fresh-overline">{heading[0]}</span>
+        <h3>{heading[1]}</h3>
+        <p>{heading[2]}</p>
+      </header>
+      {!authConfigured && <div className="fresh-provider-feedback is-error" role="alert">Supabase Auth is selected but not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY, then restart the frontend.</div>}
+      {error && <div className="fresh-provider-feedback is-error" role="alert">{error}</div>}
+      {success && <div className="fresh-provider-feedback is-success" role="status"><CheckCircle2 size={16} /><span>{success}</span></div>}
 
-      {!authConfigured ? (
-        <AuthFeedback error="Supabase Auth is selected but not configured. Set VITE_SUPABASE_URL and VITE_SUPABASE_PUBLISHABLE_KEY, then restart the frontend." />
-      ) : null}
-      <AuthFeedback error={error} success={success} />
+      {(view === "register" || view === "login") && <form className="fresh-provider-form" onSubmit={registering ? submitSignUp : submitSignIn}>
+        {registering && field("fresh-provider-full-name", "Full name", { name: "full_name", value: fullName, onChange: (e) => setFullName(e.target.value), autoComplete: "name", placeholder: "Your full name", minLength: 2, maxLength: 120, required: true, disabled: busy })}
+        {field("fresh-provider-email", "Email address", { name: "email", type: "email", value: email, onChange: (e) => setEmail(e.target.value), autoComplete: "email", placeholder: "you@example.com", maxLength: 254, required: true, disabled: busy })}
+        <label className="fresh-provider-field" htmlFor="fresh-provider-password"><span>Password</span><div className="fresh-provider-password"><input id="fresh-provider-password" name="password" type={showPassword ? "text" : "password"} value={password} onChange={(e) => setPassword(e.target.value)} autoComplete={registering ? "new-password" : "current-password"} placeholder={registering ? "At least 8 characters" : "Your password"} minLength={registering ? 8 : 1} required disabled={busy} /><button type="button" onClick={() => setShowPassword((v) => !v)} aria-label={showPassword ? "Hide password" : "Show password"}>{showPassword ? <EyeOff size={15} /> : <Eye size={15} />}</button></div></label>
+        {registering && <>
+          <label className="fresh-provider-field" htmlFor="fresh-provider-password-confirm"><span>Confirm password</span><input id="fresh-provider-password-confirm" name="password_confirmation" type={showPassword ? "text" : "password"} value={signupPasswordConfirmation} onChange={(e) => setSignupPasswordConfirmation(e.target.value)} autoComplete="new-password" minLength={8} placeholder="Enter the same password again" required disabled={busy} /></label>
+          <div className="fresh-provider-password-check" role="status" aria-live="polite">{signupPasswordConfirmation ? (password === signupPasswordConfirmation ? <><CheckCircle2 size={14} /> Passwords match</> : "Passwords don't match yet") : "Use at least 8 characters and confirm your password."}</div>
+          {field("fresh-provider-invitation", `Invitation token${registrationMode !== "open" ? " (required)" : " (optional)"}`, { name: "invitation_token", value: invitationToken, onChange: (e) => setInvitationToken(e.target.value), autoComplete: "off", placeholder: "Paste your invitation token", required: registrationMode !== "open", minLength: registrationMode !== "open" ? 32 : undefined, maxLength: 256, disabled: busy })}
+          <TurnstileWidget action="auth_signup" onToken={setCaptchaToken} resetKey={captchaResetKey} />
+          <p className="fresh-provider-helper">Your invitation is validated by AcadBud before access is linked. Your name is used for your profile, never for permissions.</p>
+        </>}
+        {!registering && <TurnstileWidget action="auth_login" onToken={setCaptchaToken} />}
+        <button className="fresh-provider-primary" type="submit" disabled={busy || !authConfigured || (registering && registrationMode !== "open" && invitationToken.trim().length < 32) || (TURNSTILE_REQUIRED && !captchaToken)}>{busy ? <span className="fresh-provider-spinner" /> : <ArrowRight size={16} />}<span>{busy ? "Please wait…" : registering ? "Create account" : "Sign in"}</span></button>
+        {!registering && <div className="fresh-provider-inline-links"><button type="button" onClick={() => backToAccount("forgot_password")}>Forgot password?</button><button type="button" onClick={openSignupVerification}>Need a new verification code?</button></div>}
+        <p className="fresh-provider-switch">{registering ? "Already have an account?" : "New to AcadBud?"} <button type="button" onClick={() => backToAccount(registering ? "login" : "register")}>{registering ? "Sign in" : "Create an account"}</button></p>
+      </form>}
 
-      {view === "register" || view === "login" ? (
-        <EmailPasswordForm
-          mode={view}
-          email={email}
-          setEmail={setEmail}
-          password={password}
-          setPassword={setPassword}
-          invitationToken={invitationToken}
-          setInvitationToken={setInvitationToken}
-          captchaToken={captchaToken}
-          setCaptchaToken={setCaptchaToken}
-          registrationMode={registrationMode}
-          busy={busy}
-          authConfigured={authConfigured}
-          onSubmit={view === "register" ? submitSignUp : submitSignIn}
-          onForgotPassword={() => backToAccount("forgot_password")}
-          onResendVerification={openSignupVerification}
-          onSwitchMode={() => backToAccount(view === "login" ? "register" : "login")}
-        />
-      ) : null}
+      {(view === "verify_signup" || view === "verify_recovery") && <form className="fresh-provider-form" onSubmit={submitOtp}>
+        {view === "verify_signup" && signupFlowActive && <div className="fresh-provider-note"><Mail size={16} /><span>We sent a verification message to <b>{email}</b>. Your password isn't stored in this browser to preserve progress.</span></div>}
+        {field("fresh-provider-otp", "Verification code", { name: "otp", inputMode: "numeric", autoComplete: "one-time-code", value: otp, onChange: (e) => setOtp(e.target.value), placeholder: "Enter the code from your email", minLength: 6, maxLength: 8, required: true, disabled: busy })}
+        <button className="fresh-provider-primary" type="submit" disabled={busy || !authConfigured || otp.trim().length < 6}>{busy ? <span className="fresh-provider-spinner" /> : <ShieldCheck size={16} />}<span>{busyLabel}</span></button>
+        <button className="fresh-provider-secondary" type="button" onClick={view === "verify_signup" ? resendOtp : resendRecovery} disabled={busy}><Mail size={15} /> Send another code</button>
+        {view === "verify_signup" && signupFlowActive && <button className="fresh-provider-back" type="button" onClick={() => { setView("register"); setError(""); setSuccess(""); setOtp(""); }}> <ArrowLeft size={15} /> Back to account details</button>}
+      </form>}
 
-      {view === "verify_signup" || view === "verify_recovery" ? (
-        <EmailOtpForm
-          view={view}
-          otp={otp}
-          setOtp={setOtp}
-          busy={busy}
-          authConfigured={authConfigured}
-          onSubmit={submitOtp}
-          onResend={view === "verify_signup" ? resendOtp : resendRecovery}
-          captchaToken={captchaToken}
-          setCaptchaToken={setCaptchaToken}
-        />
-      ) : null}
+      {view === "forgot_password" && <form className="fresh-provider-form" onSubmit={requestPasswordReset}>
+        {field("fresh-recovery-email", "Email address", { type: "email", value: email, onChange: (e) => setEmail(e.target.value), autoComplete: "email", placeholder: "you@example.com", required: true, disabled: busy })}
+        <TurnstileWidget action="auth_recovery" onToken={setCaptchaToken} />
+        <button className="fresh-provider-primary" type="submit" disabled={busy || !authConfigured || (TURNSTILE_REQUIRED && !captchaToken)}>{busy ? <span className="fresh-provider-spinner" /> : <ArrowRight size={16} />}<span>{busy ? "Sending…" : "Send recovery email"}</span></button>
+      </form>}
 
-      {view === "forgot_password" || view === "reset_password" ? (
-        <PasswordRecoveryForm
-          view={view}
-          email={email}
-          setEmail={setEmail}
-          password={password}
-          setPassword={setPassword}
-          passwordConfirmation={passwordConfirmation}
-          setPasswordConfirmation={setPasswordConfirmation}
-          busy={busy}
-          authConfigured={authConfigured}
-          captchaToken={captchaToken}
-          setCaptchaToken={setCaptchaToken}
-          onSubmit={view === "forgot_password" ? requestPasswordReset : submitNewPassword}
-        />
-      ) : null}
+      {view === "reset_password" && <form className="fresh-provider-form" onSubmit={submitNewPassword}>
+        {field("fresh-reset-password", "New password", { type: showPassword ? "text" : "password", value: password, onChange: (e) => setPassword(e.target.value), autoComplete: "new-password", minLength: 8, required: true, disabled: busy })}
+        {field("fresh-reset-confirm", "Confirm new password", { type: showPassword ? "text" : "password", value: passwordConfirmation, onChange: (e) => setPasswordConfirmation(e.target.value), autoComplete: "new-password", minLength: 8, required: true, disabled: busy })}
+        <button className="fresh-provider-inline-toggle" type="button" onClick={() => setShowPassword((v) => !v)}>{showPassword ? <EyeOff size={14} /> : <Eye size={14} />}{showPassword ? "Hide passwords" : "Show passwords"}</button>
+        <button className="fresh-provider-primary" type="submit" disabled={busy || !authConfigured}>{busy ? <span className="fresh-provider-spinner" /> : <KeyRound size={16} />}<span>{busy ? "Updating…" : "Update password"}</span></button>
+      </form>}
 
-      {view === "link_existing" ? (
-        <ExistingAccountLinkForm
-          previousPassword={legacyPassword}
-          setPreviousPassword={setLegacyPassword}
-          busy={busy}
-          hasSession={Boolean(verifiedSession)}
-          onSubmit={submitLegacyLink}
-        />
-      ) : null}
+      {view === "link_existing" && <form className="fresh-provider-form" onSubmit={submitLegacyLink}>
+        {field("fresh-legacy-password", "Previous AcadBud password", { type: "password", value: legacyPassword, onChange: (e) => setLegacyPassword(e.target.value), autoComplete: "current-password", required: true, disabled: busy })}
+        <button className="fresh-provider-primary" type="submit" disabled={busy || !verifiedSession}>{busy ? <span className="fresh-provider-spinner" /> : <ShieldCheck size={16} />}<span>{busy ? "Connecting…" : "Link existing account"}</span></button>
+      </form>}
 
-      {view === "retry_link" ? (
-        <div className="auth-form auth-form-studia">
-          <button type="button" className="btn btn-primary full-width" onClick={retryProviderLink} disabled={busy || !verifiedSession}>
-            {busy ? "Retrying…" : "Retry account connection"}<ArrowRight size={17} aria-hidden="true" />
-          </button>
-          <p className="form-hint">The authentication service and AcadBud API must use the same Supabase project. Keep this mode disabled for public users until all rollout steps are complete.</p>
-        </div>
-      ) : null}
+      {view === "retry_link" && <div className="fresh-provider-form"><div className="fresh-provider-note"><ShieldCheck size={17} /><span>Keep this mode private until the provider and AcadBud API are configured for the same Supabase project.</span></div><button className="fresh-provider-primary" type="button" onClick={retryProviderLink} disabled={busy || !verifiedSession}>{busy ? <span className="fresh-provider-spinner" /> : <ArrowRight size={16} />}<span>{busy ? "Retrying…" : "Retry account connection"}</span></button></div>}
 
-      {view === "pending_access" ? (
-        <>
-          <InvitationTokenForm
-            token={invitationToken}
-            setToken={setInvitationToken}
-            busy={busy}
-            onSubmit={submitInvitationToken}
-          />
-          <p className="auth-switch">
-            <button type="button" onClick={() => backToAccount("login")}>Back to sign in</button>
-            <span aria-hidden="true"> · </span>
-            <button type="button" onClick={onRequestAccess || onBack}>Request access</button>
-          </p>
-        </>
-      ) : null}
-
-      {!(view === "register" || view === "login") && view !== "pending_access" ? (
-        <p className="auth-switch"><button type="button" onClick={() => backToAccount("login")}>Back to sign in</button></p>
-      ) : null}
+      {view === "pending_access" && <form className="fresh-provider-form" onSubmit={submitInvitationToken}>
+        {field("fresh-access-invitation", "Invitation token", { value: invitationToken, onChange: (e) => setInvitationToken(e.target.value), autoComplete: "off", minLength: 32, maxLength: 256, placeholder: "Paste your invitation token", required: true, disabled: busy })}
+        <button className="fresh-provider-primary" type="submit" disabled={busy || !verifiedSession || invitationToken.trim().length < 32}>{busy ? <span className="fresh-provider-spinner" /> : <ArrowRight size={16} />}<span>{busy ? "Checking…" : "Redeem invitation"}</span></button>
+        <div className="fresh-provider-inline-links"><button type="button" onClick={() => backToAccount("login")}>Back to sign in</button><button type="button" onClick={onRequestAccess || onBack}>Request access</button></div>
+      </form>}
+      {!(view === "register" || view === "login" || view === "pending_access") && <button className="fresh-provider-back fresh-provider-bottom-back" type="button" onClick={() => backToAccount("login")}><ArrowLeft size={15} /> Back to sign in</button>}
     </div>
   );
 }

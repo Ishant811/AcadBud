@@ -1,5 +1,5 @@
 import { API } from "@/lib/config.js";
-import { explainError } from "@/lib/apiErrors.js";
+import { ApiError } from "@/lib/apiErrors.js";
 
 export function createApiClient({ token, getToken, onUnauthorized }) {
   return async function api(path, options = {}) {
@@ -14,18 +14,18 @@ export function createApiClient({ token, getToken, onUnauthorized }) {
       headers.set("Content-Type", "application/json");
     }
 
+    const { responseType, ...requestOptions } = options;
     const response = await fetch(`${API}${path}`, {
-      ...options,
+      ...requestOptions,
       headers,
     });
     if (response.status === 204) return null;
 
+    if (response.ok && responseType === "blob") return response.blob();
     const body = await response.json().catch(() => ({}));
     if (!response.ok) {
       if (response.status === 401 && token) onUnauthorized?.();
-      throw new Error(
-        explainError(body, `Request failed (${response.status})`),
-      );
+      throw new ApiError(body, response.status);
     }
     return body;
   };

@@ -10,7 +10,8 @@ const PAGE_ALIASES = {
   ai: "study companion assistant explain help concepts",
   imports: "paper intake pdf import extraction review",
   bookmarks: "revision queue saved questions bookmarks spaced repetition due review",
-  settings: "preferences appearance themes palette account",
+  flashcards: "flashcards flash card flash cards study cards recall review",
+  settings: "preferences appearance themes light dark display account",
   admin: "control room administration access curriculum",
   "question-bank": "question authoring bank catalogue verification",
 };

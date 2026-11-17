@@ -164,10 +164,8 @@ def assign_user_membership(
         membership.is_active = True
         action = "membership.updated"
     target.college_id = cohort.college_id
-    db.add(AuditEvent(actor_user_id=user.id, college_id=cohort.college_id, action=action,
-        resource_type="class_membership", resource_id=str(target.id),
-        event_data={"cohort_id": cohort.id, "role": body.role}))
-    return _commit_new(db, membership, user, None, cohort.college_id)
+    return _commit_new(db, membership, user, action, cohort.college_id,
+        resource_type="class_membership", event_data={"user_id": target.id, "email": target.email, "cohort_id": cohort.id, "role": body.role})
 
 
 @router.get("/college-admin/colleges/{college_id}/cohorts", response_model=list[CohortOut])
@@ -316,8 +314,8 @@ def create_membership(body: MembershipCreate, user: User = Depends(get_current_u
         membership = ClassMembership(user_id=target.id, cohort_id=cohort.id, role=body.role, is_active=True)
         db.add(membership)
         action = "membership.created"
-    db.add(AuditEvent(actor_user_id=user.id, college_id=cohort.college_id, action=action, resource_type="class_membership", resource_id=str(target.id), event_data={"cohort_id": cohort.id, "role": body.role}))
-    return _commit_new(db, membership, user, None, cohort.college_id)
+    return _commit_new(db, membership, user, action, cohort.college_id,
+        resource_type="class_membership", event_data={"user_id": target.id, "email": target.email, "cohort_id": cohort.id, "role": body.role})
 
 
 @router.post("/faculty-assignments", response_model=FacultyAssignmentOut, status_code=201)
@@ -347,8 +345,8 @@ def create_faculty_assignment(body: FacultyAssignmentCreate, user: User = Depend
     else:
         assignment.is_active = True
         action = "faculty_assignment.reactivated"
-    db.add(AuditEvent(actor_user_id=user.id, college_id=cohort.college_id, action=action, resource_type="faculty_assignment", resource_id=f"{target.id}:{cohort.id}:{subject.id}", event_data=None))
-    return _commit_new(db, assignment, user, None, cohort.college_id)
+    return _commit_new(db, assignment, user, action, cohort.college_id,
+        resource_type="faculty_assignment", event_data={"user_id": target.id, "email": target.email, "cohort_id": cohort.id, "subject_id": subject.id, "subject": subject.name})
 
 
 @router.delete("/memberships/{membership_id}", status_code=204)
@@ -358,7 +356,8 @@ def deactivate_membership(membership_id: int, user: User = Depends(get_current_u
     if membership is None:
         raise HTTPException(status_code=404, detail="Membership not found")
     membership.is_active = False
-    db.add(AuditEvent(actor_user_id=user.id, college_id=(db.get(User, membership.user_id).college_id if db.get(User, membership.user_id) else None), action="membership.deactivated", resource_type="class_membership", resource_id=str(membership.id), event_data=None))
+    cohort = db.get(Cohort, membership.cohort_id)
+    db.add(AuditEvent(actor_user_id=user.id, college_id=cohort.college_id if cohort else None, action="membership.deactivated", resource_type="class_membership", resource_id=str(membership.id), event_data={"user_id": membership.user_id, "cohort_id": membership.cohort_id}))
     db.commit()
     return Response(status_code=204)
 
@@ -438,11 +437,11 @@ def revoke_invitation(invitation_id: int, user: User = Depends(get_current_user)
     return invitation
 
 
-def _commit_new(db: Session, obj, actor: User, action: str | None, college_id: int | None = None):
+def _commit_new(db: Session, obj, actor: User, action: str | None, college_id: int | None = None, *, resource_type: str | None = None, event_data: dict | None = None):
     try:
         db.flush()
         if action:
-            db.add(AuditEvent(actor_user_id=actor.id, college_id=college_id, action=action, resource_type=obj.__tablename__, resource_id=str(obj.id), event_data=None))
+            db.add(AuditEvent(actor_user_id=actor.id, college_id=college_id, action=action, resource_type=resource_type or obj.__tablename__, resource_id=str(obj.id), event_data=event_data))
         db.commit()
         db.refresh(obj)
         return obj

@@ -2,14 +2,14 @@
 import unittest
 from datetime import datetime, timedelta, timezone
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 from uuid import uuid4
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
 
 from app.core import config
-from app.core.supabase_auth import SupabaseAuthError, decode_supabase_access_token, has_supabase_issuer
+from app.core.supabase_auth import SupabaseAuthError, decode_supabase_access_token, has_supabase_issuer, get_verified_supabase_user
 
 
 class _FakeJwksClient:
@@ -104,6 +104,27 @@ class SupabaseJWTVerificationTests(unittest.TestCase):
         with patch("app.core.supabase_auth._jwks_client", return_value=_FakeJwksClient(wrong_key.public_key())):
             with self.assertRaises(SupabaseAuthError):
                 decode_supabase_access_token(token)
+
+    def _verified_profile(self, profile):
+        response = Mock()
+        response.json.return_value = profile
+        with patch("app.core.supabase_auth.decode_supabase_access_token", return_value={"sub": self.user_id, "email": "student@example.com"}), patch("app.core.supabase_auth.httpx.get", return_value=response):
+            return get_verified_supabase_user("fixture-profile-token")
+
+    def test_phone_confirmation_or_user_metadata_cannot_verify_email(self):
+        for confirmation in [None, "", True]:
+            with self.subTest(confirmation=confirmation), self.assertRaises(SupabaseAuthError):
+                self._verified_profile({"id": self.user_id, "email": "student@example.com", "email_confirmed_at": confirmation,
+                    "confirmed_at": "2026-10-12T10:00:00Z", "phone_confirmed_at": "2026-10-12T10:00:00Z",
+                    "user_metadata": {"email_verified": True, "email_confirmed_at": "2026-10-12T10:00:00Z"}})
+
+    def test_verified_profile_email_must_match_signed_session_email(self):
+        with self.assertRaises(SupabaseAuthError):
+            self._verified_profile({"id": self.user_id, "email": "different@example.com", "email_confirmed_at": "2026-10-12T10:00:00Z"})
+
+    def test_explicit_email_confirmation_accepts_normalized_matching_email(self):
+        profile = {"id": self.user_id, "email": "Student@Example.com", "email_confirmed_at": "2026-10-12T10:00:00Z"}
+        self.assertEqual(self._verified_profile(profile), profile)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 
 class StudentStudyProfileIn(BaseModel):
@@ -40,3 +40,15 @@ class CohortAccessRequestOut(BaseModel):
     reviewed_at: datetime | None
     reviewed_by_user_id: int | None
     review_note: str | None
+
+
+class StudentSubjectEnrollmentUpdate(BaseModel):
+    semester_offering_id: int = Field(gt=0)
+    version_subject_ids: list[int] = Field(min_length=1, max_length=100)
+
+    @field_validator("version_subject_ids")
+    @classmethod
+    def validate_unique_subject_ids(cls, value):
+        if len(value) != len(set(value)):
+            raise ValueError("Duplicate subject selections are not allowed")
+        return value

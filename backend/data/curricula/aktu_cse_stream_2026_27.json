@@ -1,0 +1,1538 @@
+{
+  "schema_version": 1,
+  "version": {
+    "code": "AKTU-CSE-STREAM-2026-27",
+    "title": "AKTU B.Tech First Year CSE Stream — 2026–27",
+    "academic_year": "2026-2027",
+    "source": "AKTU B.Tech First Year CSE Stream Syllabus 2026–27 (PDF copy hosted at aktutor.com; confirm institutional adoption before publication)",
+    "status": "draft",
+    "is_public": false
+  },
+  "program": {
+    "college": "AKTU CSE Stream Catalogue",
+    "branch": "CSE",
+    "year": 1,
+    "semester": 1
+  },
+  "provenance": {
+    "university": "Dr. A.P.J. Abdul Kalam Technical University, Lucknow",
+    "scheme": "B.Tech First Year CSE Stream 2026–27",
+    "effective_session": "2026-2027",
+    "pdf_pages_reviewed": "Course scheme and detailed course content, pages 1–88; General Proficiency implementation notes pages 92–94",
+    "host_note": "The PDF is a hosted copy, not fetched directly from AKTU's FMS portal. College/AKTU circular remains authoritative for batch-specific adoption.",
+    "modeling_note": "Semester-specific course codes are represented as syllabus placements of canonical subjects. Slash-separated either/or course choices retain a stable option identity across semesters: students take one member in Semester I and the complementary member in Semester II. Both semesters are included in one draft version. Student selections are saved separately per SemesterOffering.",
+    "official_pdf_url": "https://fms.aktu.ac.in/Resources/aktu/pdf/syllabus/Syllabus2627/CSE_Stream_AKTU_UG_B_Tech__Course_Structure_Syllabus_Evaluation_Scheme_Hyperlinked.pdf",
+    "hosted_copy_url": "https://aktutor.com/syllabus/aktu-btech-1st-year-cse-stream-syllabus-2026-27/",
+    "semester_scheme_crosscheck_url": "https://studenttoolkit.in/aktu/syllabus/btech/cse/1st-year"
+  },
+  "subjects": [
+    {
+      "canonical_code": "AAS101E",
+      "name": "Quantum Physics and Applications",
+      "type": "theory",
+      "credits": 3,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "AAS101E",
+          "position": 1,
+          "credits": 3,
+          "choice_group": "physics_chemistry",
+          "choice_option": "physics"
+        },
+        {
+          "semester": 2,
+          "code": "AAS201E",
+          "position": 1,
+          "credits": 3,
+          "choice_group": "physics_chemistry",
+          "choice_option": "physics"
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Fundamentals of Quantum Mechanics",
+          "topics": [
+            "Limitations of classical mechanics at microscopic scales",
+            "de Broglie matter waves and Davisson–Germer experiment",
+            "Wave packets, phase velocity and group velocity",
+            "Heisenberg uncertainty principle and its applications",
+            "Time-dependent and time-independent Schrödinger equations",
+            "Particle in a one-dimensional potential box and interpretation of the wavefunction"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "Quantum Theory of Solids",
+          "topics": [
+            "Free-electron theory and Fermi–Dirac distribution",
+            "Energy bands, forbidden gaps and classification of conductors, semiconductors and insulators",
+            "Effective mass and density of states",
+            "Intrinsic and extrinsic semiconductors",
+            "Semiconductor conductivity and Fermi level"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Quantum Computing and Communication",
+          "topics": [
+            "Quantum states, superposition, entanglement and decoherence",
+            "Qubits and physical realisations using solid-state and photonic systems",
+            "Single-qubit and multi-qubit quantum gates",
+            "Quantum cryptography and quantum key distribution"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "Photonics",
+          "topics": [
+            "Optical fibres: acceptance angle, acceptance cone and numerical aperture",
+            "Light propagation and attenuation in optical fibres",
+            "Absorption, spontaneous emission and stimulated emission",
+            "Laser action, Einstein coefficients and operating principles",
+            "Ruby and He–Ne lasers with applications"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "Superconductors and Nanomaterials",
+          "topics": [
+            "Superconductivity, resistivity versus temperature and critical magnetic field",
+            "Meissner effect, Type I and Type II superconductors and persistent current",
+            "High-temperature superconductors, properties and applications",
+            "Nanomaterial properties and quantum dots, quantum wires and quantum wells",
+            "Applications of nanomaterials"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "AAS102D",
+      "name": "Applied Chemistry for Smart Systems",
+      "type": "theory",
+      "credits": 3,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "AAS102D",
+          "position": 2,
+          "credits": 3,
+          "choice_group": "physics_chemistry",
+          "choice_option": "chemistry"
+        },
+        {
+          "semester": 2,
+          "code": "AAS202D",
+          "position": 2,
+          "credits": 3,
+          "choice_group": "physics_chemistry",
+          "choice_option": "chemistry"
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Chemistry of Hardware Materials for Computing and Electronic Devices",
+          "topics": [
+            "Materials used in computers and electronic devices",
+            "Conductors, semiconductors and silicon-based materials",
+            "Semiconductor doping and its role in electronic components",
+            "Printed circuit board materials, soldering alloys and material selection",
+            "Insulating and dielectric materials, reliability and corrosion considerations"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "Energy Storage and Power Chemistry",
+          "topics": [
+            "Electrochemical principles and battery operation",
+            "Primary and secondary batteries",
+            "Lithium-ion battery chemistry, applications, safe charging and handling",
+            "Supercapacitors and comparison with batteries",
+            "Fuel cells, energy-harvesting materials and wireless charging concepts"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Sensors and Chemical Detection",
+          "topics": [
+            "Principles of chemical sensing and detection",
+            "Electrochemical sensors: amperometric and potentiometric methods",
+            "Gas sensors: metal-oxide, optical and MEMS-based approaches",
+            "Biosensors: enzyme, immunosensor and DNA-based systems",
+            "RFID-tag chemistry, environmental monitoring and electronic-nose concepts"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "Nanomaterials and Functional Materials for Smart Systems",
+          "topics": [
+            "Nanotechnology and functional nanomaterials",
+            "Carbon nanotubes, graphene and quantum dots",
+            "Smart coatings and self-cleaning or hydrophobic surfaces",
+            "Photochromic and thermochromic materials",
+            "Shape-memory polymers, flexible electronics and smart-device applications"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "Green Chemistry and E-waste Management",
+          "topics": [
+            "Principles of green chemistry and sustainable material selection",
+            "Eco-friendly electronic materials and biodegradable electronics",
+            "E-waste hazards, collection and recycling processes",
+            "Recovery of metals and other useful materials from electronic waste",
+            "RoHS and WEEE awareness, sustainable production and circular electronics"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "AAS103D",
+      "name": "Calculus and Linear Algebra",
+      "type": "theory",
+      "credits": 4,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "AAS103D",
+          "position": 3,
+          "credits": 4,
+          "choice_option": null
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Calculus of Several Variables",
+          "topics": [
+            "Limits, continuity and differentiability of functions of two variables",
+            "Partial derivatives and derivatives of composite functions",
+            "Total derivatives and Euler’s theorem for homogeneous functions",
+            "Change of variables and Jacobians",
+            "Maxima, minima, Lagrange multipliers and error approximation"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "Multiple Integrals",
+          "topics": [
+            "Double and triple integrals",
+            "Change of order of integration",
+            "Change of variables in multiple integrals",
+            "Beta and Gamma functions and their properties",
+            "Dirichlet integral, areas and volumes using multiple integration"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Vector Calculus",
+          "topics": [
+            "Scalar and vector point functions",
+            "Gradient and directional derivatives",
+            "Divergence and curl; solenoidal and irrotational fields",
+            "Line and surface integration of vector fields",
+            "Stokes’ theorem and Gauss’ divergence theorem"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "Matrices",
+          "topics": [
+            "Complex matrices: Hermitian, skew-Hermitian and unitary matrices",
+            "Elementary transformations, inverse and rank of a matrix",
+            "Echelon form and solution of linear systems",
+            "Gauss elimination and Gauss–Seidel methods",
+            "Eigenvalues, eigenvectors, similarity, diagonalisation and stability applications"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "Introduction to Vector Spaces",
+          "topics": [
+            "Fields and vector-space definitions and properties",
+            "Subspaces and subspace tests",
+            "Linear dependence and independence",
+            "Spanning sets and basis",
+            "Dimension of a vector space"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "AEE101A",
+      "name": "Fundamentals of Electrical Engineering",
+      "type": "theory",
+      "credits": 3,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "AEE101A",
+          "position": 4,
+          "credits": 3,
+          "choice_group": "electrical_electronics",
+          "choice_option": "electrical"
+        },
+        {
+          "semester": 2,
+          "code": "AEE201A",
+          "position": 4,
+          "credits": 3,
+          "choice_group": "electrical_electronics",
+          "choice_option": "electrical"
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Basic Electrical Quantities and DC Circuits",
+          "topics": [
+            "Electric charge, current, voltage, EMF and resistance",
+            "Ohm’s law and series and parallel circuits",
+            "Voltage and current divider rules",
+            "Electrical power and energy",
+            "Kirchhoff’s voltage and current laws, mesh and nodal analysis, Thevenin theorem"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "AC Circuits",
+          "topics": [
+            "Generation and representation of alternating quantities",
+            "Sinusoidal waveforms: peak, RMS and average values",
+            "Resistance, inductance and capacitance in AC circuits",
+            "Impedance, phase relationships and phasor representation",
+            "AC power, power factor and basic single-phase circuit calculations"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Three-phase Electrical Systems",
+          "topics": [
+            "Generation and advantages of three-phase supply",
+            "Balanced three-phase systems",
+            "Star and delta connections",
+            "Phase and line voltages and currents",
+            "Three-phase power measurement and neutral-wire concepts"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "Magnetic Circuits and Transformers",
+          "topics": [
+            "Magnetic flux, flux density, magnetomotive force and reluctance",
+            "Simple series magnetic circuits",
+            "Faraday’s law of electromagnetic induction",
+            "Self and mutual inductance",
+            "Single-phase transformer: EMF equation, turns ratio, equivalent circuit, losses and efficiency"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "Electrical Machines and Emerging Electrical Systems",
+          "topics": [
+            "DC motor principles, back EMF, torque and speed control",
+            "Types and applications of DC motors",
+            "Brushless DC motors and applications",
+            "Three-phase induction motors, rotating magnetic field, slip and torque",
+            "Solar photovoltaic cells: single-diode model, I–V characteristics and electrical safety"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "AEC101A",
+      "name": "Fundamentals of Electronics Engineering",
+      "type": "theory",
+      "credits": 3,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "AEC101A",
+          "position": 5,
+          "credits": 3,
+          "choice_group": "electrical_electronics",
+          "choice_option": "electronics"
+        },
+        {
+          "semester": 2,
+          "code": "AEC201A",
+          "position": 5,
+          "credits": 3,
+          "choice_group": "electrical_electronics",
+          "choice_option": "electronics"
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Diodes and Power Supply Circuits",
+          "topics": [
+            "PN-junction diode, depletion region and forward and reverse bias",
+            "Ideal and practical diode characteristics and V–I curves",
+            "Diode as an electronic switch",
+            "Half-wave and full-wave bridge rectifiers and capacitor filters",
+            "Zener-diode voltage regulation and LED applications"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "Transistors as Switches and Amplifiers",
+          "topics": [
+            "BJT construction and input/output characteristics",
+            "NPN and PNP transistors; cut-off, active and saturation regions",
+            "BJT switching operation and applications",
+            "Common-emitter amplifier fundamentals",
+            "FET and MOSFET operation, switching and applications"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Operational Amplifiers",
+          "topics": [
+            "Ideal operational-amplifier characteristics and introduction to IC 741",
+            "Inverting and non-inverting amplifiers",
+            "Voltage follower and summing amplifier",
+            "Comparator and threshold detection",
+            "Operational-amplifier use in sensor-signal amplification"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "Digital Electronics Basics",
+          "topics": [
+            "Number systems and digital logic levels",
+            "Logic gates and truth tables",
+            "Boolean algebra and De Morgan’s theorems",
+            "Karnaugh maps and logic simplification",
+            "Half and full adders, multiplexers, SR/D flip-flops and PLA/PLD concepts"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "Electronic Systems and Emerging Applications",
+          "topics": [
+            "Microcontrollers and general-purpose input/output (GPIO)",
+            "Analogue-to-digital converter types and basics",
+            "Pulse-width modulation (PWM)",
+            "UART, SPI and I²C communication protocols",
+            "Sensor-conditioning chains, Bluetooth/Wi-Fi/Zigbee, LDO and DC–DC converters, and IoT examples"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "ACS101",
+      "name": "Programming Languages",
+      "type": "theory",
+      "credits": 3,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "ACS101",
+          "position": 6,
+          "credits": 3,
+          "choice_option": null
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "C Programming Basics",
+          "topics": [
+            "Structure of a C program, compilation and execution",
+            "Data types, variables and constants",
+            "Arithmetic, relational and logical operators",
+            "Input and output using scanf and printf",
+            "Type conversion and simple expressions"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "Decision Making and Control Flow in C",
+          "topics": [
+            "Conditional and control statements",
+            "for, while and do-while loops",
+            "break and continue statements",
+            "Function definition, call, return and call-by-value",
+            "Basic recursion using factorial and Fibonacci examples"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Advanced C Programming",
+          "topics": [
+            "One-dimensional arrays and basic array processing",
+            "Finding maximum, minimum, sum and average in arrays",
+            "Strings and common string operations",
+            "Pointer concepts and basic pointer use",
+            "Structures and introductory file handling"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "Python Introduction",
+          "topics": [
+            "Python use in AI, data science, web development and automation",
+            "Variables, data types, print, input and operators",
+            "if/else statements and conditional control flow",
+            "for and while loops",
+            "Functions using def, return and default arguments"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "Python Data Structures and Emerging Applications",
+          "topics": [
+            "Lists, tuples, dictionaries and sets with basic operations",
+            "Reading and writing text files",
+            "Reading small CSV files",
+            "NumPy arrays, mean and simple numerical operations",
+            "Matplotlib line plots and a simple IoT sensor simulation"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "AAS104",
+      "name": "Introduction to Indian Knowledge System",
+      "type": "theory",
+      "credits": 2,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "AAS104",
+          "position": 7,
+          "credits": 2,
+          "choice_group": "iks_professional_communication",
+          "choice_option": "iks"
+        },
+        {
+          "semester": 2,
+          "code": "AAS204",
+          "position": 7,
+          "credits": 2,
+          "choice_group": "iks_professional_communication",
+          "choice_option": "iks"
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Foundations of the Indian Knowledge System",
+          "topics": [
+            "Definition, scope, characteristics and significance of IKS",
+            "IKS vision in NEP 2020",
+            "Chaturdasha Vidyasthanas: four Vedas, four Upavedas and six Vedangas",
+            "Orthodox and heterodox schools of Indian philosophy",
+            "Oral and written knowledge systems and pramanas (knowledge validation)"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "Indian Mathematics, Astronomy and Scientific Thinking",
+          "topics": [
+            "Decimal place-value system, zero and infinity",
+            "Bhutasankhya and Katapayadi number systems",
+            "Pingala’s Chandaḥśāstra and binary representation",
+            "Sulbasutras and contributions of Aryabhata, Brahmagupta, Bhaskara and the Kerala School",
+            "Indian astronomy and the Panchanga"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Engineering, Technology and Material Sciences",
+          "topics": [
+            "Traditional metallurgy, Wootz steel and zinc distillation",
+            "Delhi Iron Pillar and corrosion-resistant iron technology",
+            "Traditional architecture, town planning, Vastu and Shilpa traditions",
+            "Water-management systems and indigenous engineering approaches",
+            "Traditional textiles and material technologies; engineering case studies"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "Health, Wellness, Environment and Governance",
+          "topics": [
+            "Ayurveda and the contributions of Charaka and Sushruta",
+            "Tridosha concepts and traditional health systems",
+            "Yoga and Patanjali’s Ashtanga Yoga",
+            "Environmental values and sustainability in Indian thought",
+            "Kautilya’s Arthashastra and ethical ideas from the Bhagavad Gita"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "Contemporary Relevance, AI and Applications of IKS",
+          "topics": [
+            "Digital preservation of traditional knowledge and the CSIR-TKDL initiative",
+            "Intellectual-property considerations for traditional knowledge",
+            "Panini’s Ashtadhyayi and computational linguistics",
+            "Natural-language processing and AI-assisted study of ancient texts",
+            "IKS-inspired sustainable engineering and innovation"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "AAS105",
+      "name": "Professional Communication and Technical Writing",
+      "type": "theory",
+      "credits": 2,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "AAS105",
+          "position": 8,
+          "credits": 2,
+          "choice_group": "iks_professional_communication",
+          "choice_option": "professional_communication"
+        },
+        {
+          "semester": 2,
+          "code": "AAS205",
+          "position": 8,
+          "credits": 2,
+          "choice_group": "iks_professional_communication",
+          "choice_option": "professional_communication"
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Professional Communication and Workplace Readiness",
+          "topics": [
+            "Communication process, importance, barriers and the 7 Cs",
+            "Business correspondence: emails, notices, agendas and minutes of meetings",
+            "Technical reports and proposals",
+            "Résumé, CV and cover-letter writing",
+            "Interview skills, professional networking, personal branding and digital etiquette"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "Grammar and Vocabulary for Technical Writing",
+          "topics": [
+            "Parts of speech and sentence structure",
+            "Common grammatical errors, subject–verb agreement, tenses and articles",
+            "Technical vocabulary, word formation and precision",
+            "Tone, style and clarity in technical English",
+            "Editing, proofreading and practical grammar enhancement"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Public Speaking, Presentation and AI-Assisted Communication",
+          "topics": [
+            "Public-speaking modes and verbal and non-verbal communication",
+            "Natyashastra concepts: Angika, Vachika and Sattvika Abhinaya",
+            "Presentation planning and delivery",
+            "Data visualisation, slide design and elevator pitches",
+            "AI tools for presentation and speech practice, prompt-writing and ethical use of AI"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "Emotional Intelligence and Critical Thinking for Workplace Communication",
+          "topics": [
+            "Emotional intelligence through self-awareness, self-regulation, empathy and emotional balance",
+            "Critical thinking and logical reasoning through Nyaya traditions",
+            "Viveka, discrimination and judgment",
+            "Value-based decision-making and ethical problem-solving",
+            "Reflective thinking in professional contexts"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "Leadership, Workplace Well-being and Mindful Communication",
+          "topics": [
+            "Leadership definitions and types",
+            "Active listening and constructive feedback",
+            "Teamwork, collaboration and interpersonal communication",
+            "Mindfulness and yogic principles for personal well-being",
+            "Professional ethics and lifelong professional growth"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "AAI101",
+      "name": "Introduction to AI and Prompt Engineering",
+      "type": "theory",
+      "credits": 2,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "AAI101",
+          "position": 9,
+          "credits": 2,
+          "choice_group": "ai_mechanical",
+          "choice_option": "ai"
+        },
+        {
+          "semester": 2,
+          "code": "AAI201",
+          "position": 9,
+          "credits": 2,
+          "choice_group": "ai_mechanical",
+          "choice_option": "ai"
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Introduction to Artificial Intelligence",
+          "topics": [
+            "Meaning, history and types of artificial intelligence",
+            "AI applications in everyday life and engineering domains",
+            "Machine-learning concepts and learning strategies",
+            "Supervised, unsupervised and reinforcement learning",
+            "Data, data visualisation and data preprocessing"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "Core AI Concepts",
+          "topics": [
+            "Classification with K-nearest neighbours and Naïve Bayes",
+            "K-means clustering",
+            "Classification metrics: accuracy, precision, recall, F1 score and MAE",
+            "Neural-network concepts: neurons, layers and weights",
+            "Deep learning, GPUs, convolutional neural networks, computer vision and NLP"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Generative AI and Large Language Models",
+          "topics": [
+            "Generative AI for text, images, code, audio and video",
+            "Large language models and token-based text generation",
+            "Capabilities and limitations of generative models",
+            "Hallucinations, evaluation and verification of AI-generated output",
+            "Practical interaction with LLM tools"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "AI Applications Across Engineering Domains",
+          "topics": [
+            "AI in civil engineering: structural monitoring and smart infrastructure",
+            "AI in mechanical engineering: predictive maintenance, design and robotics",
+            "AI in electrical/electronics: smart grids, fault detection and VLSI automation",
+            "AI in CSE: code generation, cybersecurity and natural-language interfaces",
+            "AI in healthcare, biotechnology, agriculture, chemical and textile engineering; bias, privacy and responsible AI"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "Prompt Engineering",
+          "topics": [
+            "Prompts and the effect of instruction quality on model output",
+            "Prompt clarity, context, specificity, role assignment and format instructions",
+            "Zero-shot, few-shot, chain-of-thought and role prompting",
+            "Prompts for summarisation, explanation, code generation, report writing, brainstorming and translation",
+            "Domain-specific prompts and AI tools for engineers"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "AME101A",
+      "name": "Fundamentals of Mechanical Engineering",
+      "type": "theory",
+      "credits": 2,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "AME101A",
+          "position": 10,
+          "credits": 2,
+          "choice_group": "ai_mechanical",
+          "choice_option": "mechanical"
+        },
+        {
+          "semester": 2,
+          "code": "AME201A",
+          "position": 10,
+          "credits": 2,
+          "choice_group": "ai_mechanical",
+          "choice_option": "mechanical"
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Engineering Mechanics and Strength of Materials",
+          "topics": [
+            "Engineering force systems and equilibrium basics",
+            "Stress, strain and stress–strain relationships",
+            "Elastic constants and mechanical properties of materials",
+            "Simple loading of mechanical members",
+            "Engineering-material selection for mechanical systems"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "Thermodynamics and Heat Transfer",
+          "topics": [
+            "Basic thermodynamic concepts and laws",
+            "Properties of working substances and energy conversion",
+            "Conduction, convection and radiation",
+            "Cooling systems and heat sinks",
+            "Thermal management in processors, data centres and electric-vehicle batteries"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Machine Elements and Power Transmission",
+          "topics": [
+            "Fasteners: bolts, screws and keys",
+            "Shafts and rigid and flexible couplings",
+            "Ball and roller bearings",
+            "Belt and chain drives",
+            "Gear trains in robotic joints, 3D printers and drone motors"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "Manufacturing Processes",
+          "topics": [
+            "Casting and forming processes",
+            "Machining: drilling, milling and grinding",
+            "Joining processes: soldering and brazing",
+            "Additive manufacturing and 3D printing",
+            "CNC machining concepts and engineering applications"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "Mechatronics, Robotics and Emerging Mechanical Systems",
+          "topics": [
+            "Introduction to mechatronics and integrated systems",
+            "DC, stepper and servo actuators",
+            "Hydraulic and pneumatic actuators",
+            "Robotics, drones and automation fundamentals",
+            "Industry 4.0 and emerging mechanical systems"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "AAS151",
+      "name": "Applied Physics Lab",
+      "type": "lab",
+      "credits": 1,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "AAS151",
+          "position": 11,
+          "credits": 1,
+          "choice_group": "physics_chemistry_lab",
+          "choice_option": "physics_lab"
+        },
+        {
+          "semester": 2,
+          "code": "AAS251",
+          "position": 11,
+          "credits": 1,
+          "choice_group": "physics_chemistry_lab",
+          "choice_option": "physics_lab"
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Physics Laboratory Experiments",
+          "topics": [
+            "Diffraction grating: determine wavelengths of mercury spectral lines",
+            "He–Ne laser: determine wavelength using single-slit diffraction",
+            "Polarimeter: determine specific rotation of cane-sugar solution",
+            "Nodal slide: determine focal length of a combination of lenses",
+            "Photoelectric effect: determine Planck’s constant",
+            "Optical fibre: measure attenuation",
+            "Stefan’s law: verify by the electrical method",
+            "Semiconductor energy band gap measurement",
+            "Hall effect: determine Hall coefficient, carrier density and mobility",
+            "Magnetic field variation along the axis of a current-carrying coil",
+            "B–H hysteresis curve and hysteresis-loss measurement"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "AAS152D",
+      "name": "Applied Chemistry for Smart Systems Lab",
+      "type": "lab",
+      "credits": 1,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "AAS152D",
+          "position": 12,
+          "credits": 1,
+          "choice_group": "physics_chemistry_lab",
+          "choice_option": "chemistry_lab"
+        },
+        {
+          "semester": 2,
+          "code": "AAS252D",
+          "position": 12,
+          "credits": 1,
+          "choice_group": "physics_chemistry_lab",
+          "choice_option": "chemistry_lab"
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Unit I — Hardware Materials",
+          "topics": [
+            "Electrical conductivity of soldering alloys using the four-probe method",
+            "Temperature-dependent resistance and band-gap estimation of a semiconductor"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "Unit II — Energy Storage",
+          "topics": [
+            "Charge–discharge characteristics and capacity of a lithium-ion cell",
+            "Supercapacitor capacitance and energy-density measurement"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Unit III — Chemical Sensors",
+          "topics": [
+            "Calibration of an electrochemical pH sensor",
+            "Response and recovery behaviour of a metal-oxide gas sensor"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "Unit IV — Nanomaterials and Functional Coatings",
+          "topics": [
+            "Synthesis and UV–Visible characterisation of silver nanoparticles",
+            "Contact-angle and surface-wettability measurement",
+            "Thin-film preparation by spin coating and thickness measurement"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "Unit V — Green Chemistry",
+          "topics": [
+            "Atom-economy calculation for green chemical processes"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "AEE151A",
+      "name": "Electrical Engineering Lab",
+      "type": "lab",
+      "credits": 1,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "AEE151A",
+          "position": 13,
+          "credits": 1,
+          "choice_group": "electrical_electronics_lab",
+          "choice_option": "electrical_lab"
+        },
+        {
+          "semester": 2,
+          "code": "AEE251A",
+          "position": 13,
+          "credits": 1,
+          "choice_group": "electrical_electronics_lab",
+          "choice_option": "electrical_lab"
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Unit I — DC Circuits",
+          "topics": [
+            "Electrical safety practices and safe laboratory handling",
+            "Verification of Kirchhoff’s voltage law and current law",
+            "Verification of Thevenin’s theorem"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "Unit II — AC Circuits",
+          "topics": [
+            "Measurement of single-phase AC voltage, current and frequency",
+            "Measurement of power and power factor in an AC circuit"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Unit III — Three-phase Systems",
+          "topics": [
+            "Star connection: verify phase and line voltage and current relationships",
+            "Three-phase power measurement using the two-wattmeter method"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "Unit IV — Transformers",
+          "topics": [
+            "Single-phase transformer turns-ratio verification and load test"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "Unit V — Machines and Renewable Energy",
+          "topics": [
+            "DC shunt motor speed variation and direction reversal",
+            "Three-phase induction-motor direction reversal",
+            "Solar PV module open-circuit voltage, short-circuit current and I–V curve"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "AEC151A",
+      "name": "Electronics Engineering Lab",
+      "type": "lab",
+      "credits": 1,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "AEC151A",
+          "position": 14,
+          "credits": 1,
+          "choice_group": "electrical_electronics_lab",
+          "choice_option": "electronics_lab"
+        },
+        {
+          "semester": 2,
+          "code": "AEC251A",
+          "position": 14,
+          "credits": 1,
+          "choice_group": "electrical_electronics_lab",
+          "choice_option": "electronics_lab"
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Unit I — Diodes and Power Supplies",
+          "topics": [
+            "Plot diode V–I characteristics",
+            "Plot Zener-diode V–I characteristics",
+            "Set up and test a Zener voltage-regulator circuit",
+            "Build and observe a rectifier circuit"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "Unit II — Transistor Switching",
+          "topics": [
+            "BJT as an LED and relay switch",
+            "MOSFET as a load switch"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Unit III — Operational Amplifiers",
+          "topics": [
+            "Inverting and non-inverting amplifier using IC 741",
+            "Operational amplifier as a comparator and light-controlled switching circuit"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "Unit IV — Digital Electronics",
+          "topics": [
+            "Verification of basic logic-gate truth tables",
+            "Implementation of a simple combinational logic circuit"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "Unit V — Emerging Applications",
+          "topics": [
+            "Exploration of an IoT sensor node or solar-cell characteristics"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "ACE151E",
+      "name": "Computer Aided Engineering Drawing Lab",
+      "type": "lab",
+      "credits": 2,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "ACE151E",
+          "position": 15,
+          "credits": 2,
+          "choice_group": "cad_design_lab",
+          "choice_option": "cad"
+        },
+        {
+          "semester": 2,
+          "code": "ACE251E",
+          "position": 15,
+          "credits": 2,
+          "choice_group": "cad_design_lab",
+          "choice_option": "cad"
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Drawing Standards and CAD Environment",
+          "topics": [
+            "Engineering drawing standards, sheet sizes, borders and title blocks",
+            "Lines, lettering and dimensioning conventions"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "Geometric Construction and Projection",
+          "topics": [
+            "Geometric constructions and engineering curves",
+            "Orthographic projection and pictorial representation"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Sections and Detail Drawings",
+          "topics": [
+            "Sectional views and representation of components",
+            "Detailed drawings of hardware panels, brackets and carrier plates"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "Computer and Laboratory Layouts",
+          "topics": [
+            "Layout drawing of a computer laboratory or server room",
+            "Dimensioning and annotation for engineering layouts"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "CAD Modelling and Parametric Drawing",
+          "topics": [
+            "Basic 3D modelling and component representation",
+            "Editing transformations: move, rotate, scale, mirror and array",
+            "Script-driven and parametric drawing concepts"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "AID151",
+      "name": "Innovation and Design Thinking Lab",
+      "type": "lab",
+      "credits": 2,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "AID151",
+          "position": 16,
+          "credits": 2,
+          "choice_group": "cad_design_lab",
+          "choice_option": "design_thinking"
+        },
+        {
+          "semester": 2,
+          "code": "AID251",
+          "position": 16,
+          "credits": 2,
+          "choice_group": "cad_design_lab",
+          "choice_option": "design_thinking"
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Introduction to Design Thinking and Innovation",
+          "topics": [
+            "Design thinking versus conventional problem solving",
+            "Five stages: Empathize, Define, Ideate, Prototype and Test",
+            "Innovation versus invention and examples of design-led success",
+            "Creativity and an innovation mindset",
+            "Team project initiation and project charter"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "Empathize — Understanding the User",
+          "topics": [
+            "Human-centred design and user research",
+            "Observation, interviews and surveys",
+            "Empathy maps, user needs and pain points",
+            "Stakeholder analysis and personas"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Define and Ideate",
+          "topics": [
+            "Synthesis of research and problem framing",
+            "Point-of-view statements and How-Might-We questions",
+            "Brainstorming, SCAMPER, mind maps and lateral thinking",
+            "Impact–effort matrix, dot voting and idea prioritisation"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "Prototype",
+          "topics": [
+            "Purpose and fidelity levels of prototypes",
+            "Paper, low-fidelity, working and digital mock-up prototypes",
+            "Rapid prototyping with low-cost materials",
+            "Storyboarding and tools such as Tinkercad, Figma and Canva"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "Test, Iterate and Pitch",
+          "topics": [
+            "User testing and feedback collection",
+            "Iteration and refinement of prototypes",
+            "Value proposition and storytelling",
+            "Final project pitch, demonstration and design journal"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "AAS153",
+      "name": "Language Lab",
+      "type": "lab",
+      "credits": 0,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "AAS153",
+          "position": 17,
+          "credits": 0,
+          "choice_group": "language_environment",
+          "choice_option": "language_lab"
+        },
+        {
+          "semester": 2,
+          "code": "AAS253",
+          "position": 17,
+          "credits": 0,
+          "choice_group": "language_environment",
+          "choice_option": "language_lab"
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Interactive Communication Skills Lab",
+          "topics": [
+            "Self-introduction, video introduction and SWOT analysis",
+            "Professional networking and digital professional branding",
+            "Business email, notice, agenda, meeting minutes and technical-report writing",
+            "Case-based group discussion and panel discussion",
+            "Role-play for workplace communication, etiquette, negotiation and conflict resolution",
+            "Listening and speaking practice",
+            "Pronunciation, fluency and vocabulary practice",
+            "Presentation and public-speaking practice",
+            "Interview and employability-skills practice",
+            "AI-assisted language practice and ethical communication"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "AAC101",
+      "name": "Environment and Sustainability",
+      "type": "theory",
+      "credits": 0,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "AAC101",
+          "position": 18,
+          "credits": 0,
+          "choice_group": "language_environment",
+          "choice_option": "environment"
+        },
+        {
+          "semester": 2,
+          "code": "AAC201",
+          "position": 18,
+          "credits": 0,
+          "choice_group": "language_environment",
+          "choice_option": "environment"
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Environment and Ecosystems",
+          "topics": [
+            "Environment and its atmosphere, hydrosphere, lithosphere and biosphere components",
+            "Ecosystem structure and function",
+            "Food chains, food webs and energy flow",
+            "Biodiversity, its importance and threats",
+            "Conservation and local ecosystems"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "Natural Resources and their Conservation",
+          "topics": [
+            "Renewable and non-renewable resources",
+            "Water scarcity and conservation",
+            "Forest, land and energy resources",
+            "Over-exploitation and the 3 Rs: Reduce, Reuse and Recycle",
+            "Rainwater harvesting and daily resource-saving practices"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Environmental Pollution",
+          "topics": [
+            "Air pollution: causes, effects and basic control",
+            "Water pollution: sources, effects and prevention",
+            "Soil and noise pollution",
+            "Solid-waste segregation, composting and recycling",
+            "E-waste and plastic-waste awareness"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "Climate Change and Sustainable Development",
+          "topics": [
+            "Global warming and the greenhouse effect",
+            "Causes and impacts of climate change",
+            "Carbon footprint and ways to reduce it",
+            "Sustainable development and the 17 UN Sustainable Development Goals",
+            "Renewable energy: solar, wind and biomass"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "Environmental Protection, Law and the Role of Engineers",
+          "topics": [
+            "Environmental protection measures",
+            "Awareness of India’s Environment Protection, Water and Air Acts",
+            "Roles of individuals, society and technology in environmental protection",
+            "Green campus and green-building concepts",
+            "Sustainable engineering, clean technology and environmental ethics"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "AAS203D",
+      "name": "Numerical Methods",
+      "type": "theory",
+      "credits": 4,
+      "placements": [
+        {
+          "semester": 2,
+          "code": "AAS203D",
+          "position": 3,
+          "credits": 4,
+          "choice_option": null
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Differential Equations",
+          "topics": [
+            "Higher-order linear differential equations with constant coefficients",
+            "Cauchy–Euler equations",
+            "Second-order equations with variable coefficients using variation of parameters",
+            "Change of independent variable",
+            "Normal form of a differential equation"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "Complex Analysis",
+          "topics": [
+            "Complex functions, limits, continuity and differentiability",
+            "Analytic functions and Cauchy–Riemann equations in Cartesian and polar forms",
+            "Harmonic functions and Milne–Thomson method",
+            "Complex integration, Cauchy’s theorem and Cauchy integral formula",
+            "Taylor and Laurent series, singularities, residues and real definite integrals"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Laplace Transforms",
+          "topics": [
+            "Definition, existence and linearity of Laplace transforms",
+            "Standard transforms and shifting and scaling properties",
+            "Transforms of derivatives and integrals",
+            "Periodic functions and unit-step functions",
+            "Inverse transforms, partial fractions, convolution and ODE applications"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "Fourier Series and Fourier Transforms",
+          "topics": [
+            "Periodic, even and odd functions and Dirichlet conditions",
+            "Fourier-series expansion and interval changes",
+            "Half-range sine and cosine series",
+            "Parseval’s identity",
+            "Fourier integral, transform and inverse transform; finite sine and cosine transforms"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "Applied Linear Algebra",
+          "topics": [
+            "Eigenvalue decomposition and singular-value decomposition",
+            "Matrix factorisation, LU decomposition by Doolittle method and QR decomposition",
+            "Linear transformations and matrix representations",
+            "Kernel and range of a linear transformation",
+            "Inner products and norms"
+          ]
+        }
+      ],
+      "notes": []
+    },
+    {
+      "canonical_code": "ACS201",
+      "name": "Essentials of Data Structures",
+      "type": "theory",
+      "credits": 3,
+      "placements": [
+        {
+          "semester": 2,
+          "code": "ACS201",
+          "position": 6,
+          "credits": 3,
+          "choice_option": null
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Introduction and Arrays",
+          "topics": [
+            "Data-structure definitions, need and classifications",
+            "Algorithmic complexity and Big-O examples: O(1), O(n), O(log n) and O(n²)",
+            "Array representation and operations",
+            "Searching and updating array elements",
+            "Two-dimensional arrays and matrix addition and transpose"
+          ]
+        },
+        {
+          "number": 2,
+          "title": "Linked Lists",
+          "topics": [
+            "Node representation and linked-list concepts",
+            "Singly linked lists and traversal",
+            "Insertion and deletion in singly linked lists",
+            "Doubly linked lists",
+            "Circular linked lists"
+          ]
+        },
+        {
+          "number": 3,
+          "title": "Stacks and Queues",
+          "topics": [
+            "Stack concept and LIFO operations",
+            "Stack implementation and parenthesis matching",
+            "Function-call stack",
+            "Queue concept and FIFO operations",
+            "Queue implementation, scheduling and Polish notation applications"
+          ]
+        },
+        {
+          "number": 4,
+          "title": "Searching and Sorting",
+          "topics": [
+            "Linear search and binary search",
+            "Bubble sort and insertion sort",
+            "Selection sort and quick sort",
+            "Merge sort",
+            "Use of Python’s built-in sorted operation and comparison of approaches"
+          ]
+        },
+        {
+          "number": 5,
+          "title": "Trees and Graphs",
+          "topics": [
+            "Tree terminology and binary trees",
+            "Binary search trees and operations",
+            "Tree traversals",
+            "Graph terminology and directed and undirected graphs",
+            "Adjacency-list representation, breadth-first search and depth-first search"
+          ]
+        }
+      ],
+      "notes": [],
+      "content_status": "needs_departmental_verification_before_publication",
+      "content_note": "The scheme confirms the ACS201 course code and placement. The unit-wise topic outline is cross-checked against hosted secondary transcriptions because the direct AKTU FMS PDF could not be opened in this workspace; verify against the GNIOT/AKTU-issued detailed course copy before publication."
+    },
+    {
+      "canonical_code": "AGP151",
+      "name": "General Proficiency",
+      "type": "theory",
+      "credits": 0,
+      "placements": [
+        {
+          "semester": 1,
+          "code": "AGP151",
+          "position": 19,
+          "credits": 0,
+          "choice_option": null
+        },
+        {
+          "semester": 2,
+          "code": "AGP251",
+          "position": 19,
+          "credits": 0,
+          "choice_option": null
+        }
+      ],
+      "units": [
+        {
+          "number": 1,
+          "title": "Assessment Components (not unitized in the source syllabus)",
+          "topics": [
+            "Discipline and ethics",
+            "Communication and leadership",
+            "Co-curricular activities and participation",
+            "Teamwork and collaboration",
+            "Professional and technical skills"
+          ]
+        }
+      ],
+      "notes": [
+        "Mandatory non-credit course; the source defines semester-wise assessment components rather than academic units.",
+        "For AcadBud navigation only, the five assessment components are grouped under one clearly labelled non-unitized section; this is not an official academic unit.",
+        "Marks: 50; non-credit. Maintain a student activity/achievement portfolio where required by the institution."
+      ]
+    }
+  ]
+}

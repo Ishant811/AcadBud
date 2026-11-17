@@ -4,12 +4,16 @@ from pathlib import Path
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
+from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
 from sqlalchemy import inspect, text
 from fastapi.staticfiles import StaticFiles
 
 from app.core import config
 from app.core.config import CORS_ORIGINS, SUPABASE_STORAGE_CONFIGURED, UPLOAD_DIR, get_secret_key
 from app.core.database import Base, check_migration_state, check_schema, engine
+from app.core.http_security import secure_responses
+from app.core.request_boundary import RequestBoundaryMiddleware
 from app import models  # noqa: F401  (register every table with metadata)
 from app.routers import search
 from app.routers import (
@@ -37,6 +41,9 @@ from app.routers import (
     quizzes,
     revision,
     classroom,
+    flashcards,
+    preferences,
+    account_security,
 )
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -44,6 +51,9 @@ STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    if config.APP_ENV == "production":
+        from app.core.logging_policy import configure_logging
+        configure_logging()
     if config.AUTH_MODE in {"legacy", "hybrid"}:
         get_secret_key()  # refuse to start with a missing or weak legacy signing key
     # Vercel's filesystem is ephemeral/read-only outside temporary paths. Refuse
@@ -77,6 +87,7 @@ app = FastAPI(
     redoc_url="/redoc" if DOCS_ENABLED else None,
     openapi_url="/openapi.json" if DOCS_ENABLED else None,
 )
+app.add_middleware(RequestBoundaryMiddleware)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=CORS_ORIGINS,
@@ -84,7 +95,20 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+
+@app.exception_handler(RequestValidationError)
+async def safe_validation_errors(_request, exc):
+    # Validation failures must not echo passwords, OTPs or bearer values back
+    # through debug input/context fields. The UI uses locations and messages.
+    return JSONResponse(status_code=422, content={"detail": [{"loc": list(error["loc"]), "msg": error["msg"], "type": error["type"]} for error in exc.errors()]})
+
+
+app.middleware("http")(secure_responses)
+
 app.include_router(programs.router)
+app.include_router(preferences.router)
+app.include_router(account_security.router)
 app.include_router(ai.router)
 app.include_router(pdf_imports.router)
 app.include_router(pdf_imports.admin_router)
@@ -113,6 +137,7 @@ app.include_router(learning_tools.router)
 app.include_router(quizzes.router)
 app.include_router(revision.router)
 app.include_router(classroom.router)
+app.include_router(flashcards.router)
 
 if not SUPABASE_STORAGE_CONFIGURED:
     # Persistent only on local/dev hosts with a durable filesystem. Cloud uploads

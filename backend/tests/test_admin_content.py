@@ -5,6 +5,8 @@ Run from the backend/ folder:
     python -m unittest tests.test_admin_content -v
 """
 import tempfile
+import io
+from PIL import Image
 import unittest
 from pathlib import Path
 
@@ -21,9 +23,14 @@ from scripts.seed_subjects import seed_subjects
 from scripts.seed_syllabus import seed_syllabus
 from tests.test_backend import SeededDatabase, make_engine
 
-# Only the first bytes matter: the code looks at them to tell the picture type.
-FAKE_PNG = b"\x89PNG\r\n\x1a\n" + b"fake picture data"
-FAKE_JPG = b"\xff\xd8\xff\xe0" + b"fake jpeg data"
+def picture_fixture(format):
+    output = io.BytesIO()
+    with Image.new("RGB", (2, 2), "white") as image:
+        image.save(output, format=format)
+    return output.getvalue()
+
+TEST_PNG = picture_fixture("PNG")
+TEST_JPG = picture_fixture("JPEG")
 
 
 class ImageTests(unittest.TestCase):
@@ -35,16 +42,16 @@ class ImageTests(unittest.TestCase):
         self.folder.cleanup()
 
     def test_each_picture_type_is_recognised_from_its_content(self):
-        self.assertEqual(images.detect_extension(FAKE_PNG), "png")
-        self.assertEqual(images.detect_extension(FAKE_JPG), "jpg")
+        self.assertEqual(images.detect_extension(TEST_PNG), "png")
+        self.assertEqual(images.detect_extension(TEST_JPG), "jpg")
         self.assertEqual(images.detect_extension(b"GIF89a" + b"x" * 10), "gif")
         self.assertEqual(images.detect_extension(b"RIFF\x00\x00\x00\x00WEBPVP8 "), "webp")
         self.assertIsNone(images.detect_extension(b"<svg onload=alert(1)></svg>"))
         self.assertIsNone(images.detect_extension(b"just some text"))
 
     def test_saved_name_is_a_safe_hash_and_the_same_picture_is_stored_once(self):
-        first = images.save_image(FAKE_PNG, self.dir)
-        second = images.save_image(FAKE_PNG, self.dir)
+        first = images.save_image(TEST_PNG, self.dir)
+        second = images.save_image(TEST_PNG, self.dir)
         self.assertEqual(first, second)
         self.assertTrue(images.is_valid_image_name(first))
         self.assertEqual(len(list(self.dir.iterdir())), 1)
@@ -56,7 +63,7 @@ class ImageTests(unittest.TestCase):
         with self.assertRaises(images.ImageError):
             images.save_image(b"not a picture", self.dir)
         with self.assertRaises(images.ImageError):
-            images.save_image(FAKE_PNG + b"0" * images.MAX_IMAGE_BYTES, self.dir)
+            images.save_image(TEST_PNG + b"0" * images.MAX_IMAGE_BYTES, self.dir)
 
     def test_names_that_could_escape_the_folder_are_not_valid(self):
         for bad in ("../secret.png", "a.png", "x" * 32 + ".png", "abc/../../x.png", "..\\x.png"):
@@ -138,7 +145,7 @@ class QuestionAdminTests(SeededDatabase):
     def test_a_picture_must_be_uploaded_first(self):
         name = "0" * 32 + ".png"
         self.assertEqual(self.error_of(lambda: self.create(image=name)).status_code, 422)
-        saved = images.save_image(FAKE_PNG, self.dir)
+        saved = images.save_image(TEST_PNG, self.dir)
         question = self.create(image=saved)
         self.assertEqual(question.image_url, f"/uploads/{saved}")
 
@@ -166,7 +173,7 @@ class QuestionAdminTests(SeededDatabase):
         self.assertEqual(error.status_code, 422)
 
     def test_a_picture_file_goes_away_when_nothing_uses_it_any_more(self):
-        saved = images.save_image(FAKE_PNG, self.dir)
+        saved = images.save_image(TEST_PNG, self.dir)
         first = self.create(image=saved, question_no="1a")
         second = self.create(image=saved, question_no="1b")
         service.update_question(self.session, first, {"image": None}, self.dir)
@@ -218,7 +225,7 @@ class SeedWithPicturesTests(unittest.TestCase):
 
     def test_a_picture_is_copied_in_and_linked_and_reruns_change_nothing(self):
         csv = self.HEADER + "PHY101,2024,end-sem,1a,See the circuit,5,PHY101-U1-T1,pyq,,circuit.png\n"
-        report, rows, uploads = self.run_with(csv, {"circuit.png": FAKE_PNG}, rerun=True)
+        report, rows, uploads = self.run_with(csv, {"circuit.png": TEST_PNG}, rerun=True)
         self.assertEqual(report.problems, [])
         self.assertEqual((report.added, report.updated, report.unchanged), (0, 0, 1))
         self.assertTrue(rows[0][1].endswith(".png"))

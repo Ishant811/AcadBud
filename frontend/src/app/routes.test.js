@@ -13,8 +13,10 @@ test("known page paths map to stable IDs and back", () => {
   assert.equal(pageFromPath("/quiz-lab"), "quiz-lab");
   assert.equal(pageFromPath("/quiz-lab/42"), "quiz-lab");
   assert.equal(pageFromPath("/classroom"), "classroom");
+  assert.equal(pageFromPath("/flashcards"), "flashcards");
   assert.equal(pathForPage("classroom"), "/classroom");
   assert.equal(pathForPage("quiz-lab"), "/quiz-lab");
+  assert.equal(pathForPage("flashcards"), "/flashcards");
   assert.equal(pageFromPath("/papers/"), "papers");
   assert.equal(pathForPage("question-bank"), "/question-bank");
   assert.equal(pageFromPath("/unknown"), null);
@@ -101,4 +103,12 @@ test("Quiz Lab carries only supported syllabus and saved-question launch context
     locationForPage("quiz-lab", "?subject_id=4&token=secret", { source: "saved" }, "/bookmarks"),
     { pathname: "/quiz-lab", search: "?source=saved" },
   );
+});
+
+
+test("settings navigation preserves valid sections and drops unrelated query state", () => {
+  assert.deepEqual(locationForPage("settings", "?section=privacy&subject_id=12", undefined, "/settings"), { pathname: "/settings", search: "?section=privacy" });
+  assert.deepEqual(locationForPage("settings", "?section=audit", {section: "security"}, "/admin"), { pathname: "/settings", search: "?section=security" });
+  assert.deepEqual(locationForPage("settings", "?section=audit", undefined, "/admin"), { pathname: "/settings", search: "" });
+  assert.deepEqual(locationForPage("settings", "?section=invalid", undefined, "/settings"), { pathname: "/settings", search: "" });
 });

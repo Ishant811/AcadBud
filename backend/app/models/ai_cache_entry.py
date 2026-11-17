@@ -4,7 +4,7 @@ from sqlalchemy.orm import Mapped, mapped_column
 from app.core.database import Base
 
 class AICacheEntry(Base):
-    """Short-lived cache of non-user-specific AI outputs, keyed by a prompt hash."""
+    """Short-lived AI outputs keyed by a hash including the account and prompt."""
     __tablename__ = "ai_cache_entries"
     id: Mapped[int] = mapped_column(primary_key=True)
     cache_key: Mapped[str] = mapped_column(String(64), unique=True, index=True)

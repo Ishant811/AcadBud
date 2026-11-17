@@ -1,30 +1,15 @@
 import { useEffect, useRef, useState } from "react";
 
 const DISPLAY_MODES = new Set(["system", "light", "dark"]);
-export const THEME_PALETTES = [
-  "lavender-orbit",
-  "peach-soda",
-  "ocean-pop",
-  "mint-arcade",
-  "berry-blossom",
-  "graphite-neon",
-];
-
 function readTheme() {
   try {
-    const saved = localStorage.getItem("acadbud_theme_v2") || localStorage.getItem("acadbud_theme") || "system";
+    const saved =
+      localStorage.getItem("acadbud_theme_v2") ||
+      localStorage.getItem("acadbud_theme") ||
+      "system";
     return DISPLAY_MODES.has(saved) ? saved : "system";
   } catch {
     return "system";
-  }
-}
-
-function readPalette() {
-  try {
-    const saved = localStorage.getItem("acadbud_palette_v1") || "lavender-orbit";
-    return THEME_PALETTES.includes(saved) ? saved : "lavender-orbit";
-  } catch {
-    return "lavender-orbit";
   }
 }
 
@@ -42,7 +27,6 @@ function readSidebarCollapsed() {
 /** Owns persisted appearance preferences and responsive shell interactions. */
 export function useWorkspaceShell() {
   const [theme, setTheme] = useState(readTheme);
-  const [palette, setPalette] = useState(readPalette);
   const [sidebarCollapsed, setSidebarCollapsed] =
     useState(readSidebarCollapsed);
   const [mobileDrawerOpen, setMobileDrawerOpen] = useState(false);
@@ -55,15 +39,20 @@ export function useWorkspaceShell() {
     const root = document.documentElement;
     const media = window.matchMedia("(prefers-color-scheme: dark)");
     const applyTheme = () => {
-      const resolved = theme === "system" ? (media.matches ? "dark" : "light") : theme;
+      const resolved =
+        theme === "system" ? (media.matches ? "dark" : "light") : theme;
       root.dataset.theme = resolved;
       root.dataset.themePreference = theme;
-      root.dataset.palette = palette;
+      root.removeAttribute("data-palette");
       root.style.colorScheme = resolved;
       const themeColor = document.querySelector('meta[name="theme-color"]');
       if (themeColor) {
-        const background = window.getComputedStyle(root).getPropertyValue("--bg").trim();
-        themeColor.content = background || (resolved === "dark" ? "#141426" : "#F7F5FF");
+        const background = window
+          .getComputedStyle(root)
+          .getPropertyValue("--bg")
+          .trim();
+        themeColor.content =
+          background || (resolved === "dark" ? "#10151f" : "#f1f3f6");
       }
     };
     applyTheme();
@@ -71,12 +60,12 @@ export function useWorkspaceShell() {
     try {
       localStorage.setItem("acadbud_theme_v2", theme);
       localStorage.setItem("acadbud_theme", theme);
-      localStorage.setItem("acadbud_palette_v1", palette);
+      localStorage.removeItem("acadbud_palette_v1");
     } catch {
       /* Storage may be disabled. */
     }
     return () => media.removeEventListener?.("change", applyTheme);
-  }, [theme, palette]);
+  }, [theme]);
 
   useEffect(() => {
     try {
@@ -168,11 +157,9 @@ export function useWorkspaceShell() {
     searchInputRef,
     setMobileDrawerOpen,
     setMobileSearchOpen,
-    setPalette,
     setSidebarCollapsed,
     setTheme,
     sidebarCollapsed,
-    palette,
     theme,
   };
 }

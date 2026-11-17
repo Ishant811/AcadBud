@@ -4,6 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.constants import DEADLINE_TYPES, pattern_of
 from app.core.database import get_db
+from app.models.audit_event import AuditEvent
 from app.core.deps import get_current_user, is_platform_admin
 from app.models import ClassMembership, Deadline, DeadlineStatus, Subject, User
 from app.schemas.deadline_approval import ClassDeadlineCreate, ClassDeadlineOut, DeadlineDecision, DeadlineProposalCreate, DeadlineProposalOut
@@ -70,6 +71,9 @@ def create_deadline(
         owner_id=None if body.shared else user.id,
     )
     db.add(deadline)
+    if body.shared:
+        db.flush()
+        db.add(AuditEvent(actor_user_id=user.id, action="deadline.shared_created", resource_type="deadline", resource_id=str(deadline.id), event_data={"title": deadline.title, "due_date": deadline.due_date.isoformat()}))
     db.commit()
     db.refresh(deadline)
     return with_done(db, [deadline], user.id)[0]
@@ -186,6 +190,8 @@ def update_deadline(
     _check_subject(db, changes.get("subject_id"), user)
     for key, value in changes.items():
         setattr(deadline, key, value)
+    if deadline.owner_id is None:
+        db.add(AuditEvent(actor_user_id=user.id, college_id=deadline.college_id, action="deadline.updated", resource_type="deadline", resource_id=str(deadline.id), event_data={"fields": sorted(changes)}))
     db.commit()
     db.refresh(deadline)
     return with_done(db, [deadline], user.id)[0]
@@ -224,6 +230,8 @@ def delete_deadline(
     if not can_modify(deadline, user, db):
         raise HTTPException(status_code=403, detail="Cannot delete a shared deadline")
     db.execute(delete(DeadlineStatus).where(DeadlineStatus.deadline_id == deadline.id))
+    if deadline.owner_id is None:
+        db.add(AuditEvent(actor_user_id=user.id, college_id=deadline.college_id, action="deadline.deleted", resource_type="deadline", resource_id=str(deadline.id), event_data={"title": deadline.title}))
     db.delete(deadline)
     db.commit()
     return Response(status_code=204)

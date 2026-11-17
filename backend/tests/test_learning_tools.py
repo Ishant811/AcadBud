@@ -11,7 +11,7 @@ if "bcrypt" not in sys.modules and importlib.util.find_spec("bcrypt") is None:
     sys.modules["bcrypt"] = types.SimpleNamespace()
 
 from app.core.database import Base
-from app.models import (College, Cohort, Program, Subject, Unit, Topic, User, Question, Bookmark, Progress, StudyPlanItem, ClassMembership, StudentStudyProfile, CollegeSyllabusSelection, SyllabusVersion, SyllabusVersionSubject, SyllabusVersionUnit, SyllabusVersionTopic)
+from app.models import (College, Cohort, Program, Subject, Unit, Topic, User, Question, Bookmark, Progress, StudyPlanItem, ClassMembership, StudentStudyProfile, CollegeSyllabusSelection, SemesterOffering, StudentSubjectEnrollment, SyllabusVersion, SyllabusVersionSubject, SyllabusVersionUnit, SyllabusVersionTopic)
 from app.routers.learning_tools import (
     add_bookmark, create_study_plan_item, generate_study_plan,
     list_bookmarks, remove_bookmark, update_study_plan_item,
@@ -66,7 +66,11 @@ class LearningToolsTests(unittest.TestCase):
         ])
         selection = CollegeSyllabusSelection(cohort_id=self.cohort.id, syllabus_version_id=version.id, is_active=True)
         self.db.add(selection)
-        self.db.add(StudentStudyProfile(user_id=self.user.id, college_id=self.college.id, cohort_id=self.cohort.id, setup_complete=True))
+        offering = SemesterOffering(cohort_id=self.cohort.id, semester=1, academic_year="2026-2027", is_active=True)
+        self.db.add(offering)
+        self.db.add(StudentStudyProfile(user_id=self.user.id, college_id=self.college.id, cohort_id=self.cohort.id, semester=1, setup_complete=True))
+        self.db.flush()
+        self.db.add(StudentSubjectEnrollment(user_id=self.user.id, semester_offering_id=offering.id, version_subject_id=version_subject.id, is_active=True))
         self.db.commit()
 
     def tearDown(self):

@@ -10,6 +10,7 @@ export const PAGE_PATHS = Object.freeze({
   "question-bank": "/question-bank",
   admin: "/admin",
   bookmarks: "/bookmarks",
+  flashcards: "/flashcards",
   "quiz-lab": "/quiz-lab",
   classroom: "/classroom",
   settings: "/settings",
@@ -86,6 +87,15 @@ export function locationForPage(
       }
       const search = params.toString();
       return { pathname: pathForPage(page), search: search ? `?${search}` : "" };
+    }
+    if (page === "settings") {
+      const allowed = new Set(["account", "security", "study", "notifications", "appearance", "academic", "teaching", "institution", "privacy", "service"]);
+      const requested = queryPatch && Object.hasOwn(queryPatch, "section")
+        ? queryPatch.section
+        : (currentPath.replace(/\/$/, "") === "/settings" ? new URLSearchParams(currentSearch).get("section") : null);
+      const params = new URLSearchParams();
+      if (allowed.has(requested)) params.set("section", requested);
+      return { pathname: "/settings", search: params.size ? `?${params}` : "" };
     }
     // Platform-admin workstreams use a small, explicit deep-link contract.
     // Keep this state when opening the control room, but never carry arbitrary

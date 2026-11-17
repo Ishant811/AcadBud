@@ -1,6 +1,10 @@
-import { composeStudyRequest, snapshotStudyContext } from "../lib/studyCompanionContext.js";
+import {
+  composeStudyRequest,
+  snapshotStudyContext,
+} from "../lib/studyCompanionContext.js";
 import { writeSessionValue } from "../lib/sessionStorage.js";
 import { markSignupJourneyPending } from "../lib/auth/signupJourney.js";
+import { confirmAction } from "../lib/confirmAction.js";
 export function createWorkspaceActions(dependencies) {
   const {
     aiContent,
@@ -11,6 +15,7 @@ export function createWorkspaceActions(dependencies) {
     bookmarks,
     consent,
     context,
+    preferences,
     loadAnnouncements,
     loadBookmarks,
     loadDeadlines,
@@ -25,6 +30,7 @@ export function createWorkspaceActions(dependencies) {
     setConsent,
     setError,
     setNotice,
+    setNoticeAction,
     setToken,
   } = dependencies;
 
@@ -48,16 +54,22 @@ export function createWorkspaceActions(dependencies) {
           : {}),
       });
       if (mode === "register") markSignupJourneyPending();
-      const savedForRestore = writeSessionValue("acadbud_token", result.access_token);
+      const savedForRestore = writeSessionValue(
+        "acadbud_token",
+        result.access_token,
+      );
       setToken(result.access_token);
-      const signedInMessage = mode === "register"
-        ? data.get("invitation_token")
-          ? "Account created and invitation redeemed."
-          : "Account created. College/class assignment is still pending."
-        : "Welcome back.";
-      setNotice(savedForRestore
-        ? signedInMessage
-        : `${signedInMessage} This tab is signed in, but browser storage prevented session restoration; refreshing may require signing in again.`);
+      const signedInMessage =
+        mode === "register"
+          ? data.get("invitation_token")
+            ? "Account created and invitation redeemed."
+            : "Account created. College/class assignment is still pending."
+          : "Welcome back.";
+      setNotice(
+        savedForRestore
+          ? signedInMessage
+          : `${signedInMessage} This tab is signed in, but browser storage prevented session restoration; refreshing may require signing in again.`,
+      );
     } catch (e2) {
       setError(e2.message);
     } finally {
@@ -216,7 +228,10 @@ export function createWorkspaceActions(dependencies) {
   async function deleteStudyItem(item) {
     const title = item?.title || "this study task";
     if (
-      !window.confirm(`Delete "${title}" permanently? This cannot be undone.`)
+      !(await confirmAction(
+        `Delete "${title}" permanently? This cannot be undone.`,
+        { title: "Delete study session", confirmLabel: "Delete session" },
+      ))
     )
       return;
     await runAction(async () => {
@@ -225,19 +240,26 @@ export function createWorkspaceActions(dependencies) {
     }, "Study task deleted.");
   }
 
-  async function generatePlan() {
+  async function generatePlan(options = {}) {
     const start = new Date();
-    const end = new Date(start);
-    end.setDate(end.getDate() + 6);
+    const end = options.endDate
+      ? new Date(`${options.endDate}T12:00:00`)
+      : new Date(start);
+    if (!options.endDate) end.setDate(end.getDate() + 6);
     const localDate = (date) =>
       `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
-    await runAction(async () => {
+    return await runAction(async () => {
       const result = await workspaceApi.studyPlan.generate({
         start_date: localDate(start),
         end_date: localDate(end),
+        items_per_day:
+          options.itemsPerDay ?? preferences?.study_items_per_day ?? 2,
+        ...(options.subjectIds?.length
+          ? { subject_ids: options.subjectIds }
+          : {}),
       });
       await loadPlan();
-      flash(`${result.created_count} study tasks generated.`);
+      flash(`${result.created_count} study tasks generated. ${result.note}`);
     });
   }
 
@@ -259,18 +281,15 @@ export function createWorkspaceActions(dependencies) {
     ]
       .filter(Boolean)
       .join(", ");
-    return await runAction(
-      async () => {
-        const result = await workspaceApi.ai.runTask({
-          task: aiTask,
-          content,
-          ...(level ? { level } : {}),
-        });
-        setAiResult(result);
-        setAiResultContext?.(snapshotStudyContext(aiContext));
-      },
-      "AI response ready.",
-    );
+    return await runAction(async () => {
+      const result = await workspaceApi.ai.runTask({
+        task: aiTask,
+        content,
+        ...(level ? { level } : {}),
+      });
+      setAiResult(result);
+      setAiResultContext?.(snapshotStudyContext(aiContext));
+    }, "AI response ready.");
   }
 
   async function uploadPDF(e) {
@@ -306,11 +325,35 @@ export function createWorkspaceActions(dependencies) {
     const existing = bookmarks.find(
       (b) => String(b.question_id) === String(question.id),
     );
-    return await runAction(async () => {
-      if (existing) await workspaceApi.bookmarks.remove(existing.id);
-      else await workspaceApi.bookmarks.add(question.id);
+    if (existing) return removeBookmark(existing);
+    return await runAction(
+      async () => {
+        await workspaceApi.bookmarks.add(question.id);
+        await loadBookmarks();
+      },
+      "Saved to your revision queue.",
+    );
+  }
+
+  async function removeBookmark(item) {
+    const completed = await runAction(async () => {
+      await workspaceApi.bookmarks.remove(item.id);
       await loadBookmarks();
-    }, existing ? "Removed from your revision queue." : "Saved to your revision queue.");
+    }, "Removed from your revision queue.");
+    if (completed && item.question_id != null)
+      setNoticeAction?.({
+        label: "Undo",
+        run: async () => {
+          try {
+            await workspaceApi.bookmarks.add(item.question_id);
+          } catch (error) {
+            if (error.status !== 409) throw error;
+          }
+          await loadBookmarks();
+          flash("Saved to your revision queue.");
+        },
+      });
+    return completed;
   }
 
   async function markRead(n) {
@@ -336,6 +379,7 @@ export function createWorkspaceActions(dependencies) {
     uploadPDF,
     toggleProgress,
     toggleBookmark,
+    removeBookmark,
     markRead,
   };
 }

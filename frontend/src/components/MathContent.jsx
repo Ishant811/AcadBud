@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 
 let mathJaxLoadPromise;
+const MAX_MATH_SOURCE_CHARS = 50000; // Match the question/answer text contract.
 
 function loadMathJax() {
   if (typeof window === "undefined") return Promise.resolve(null);
@@ -8,7 +9,13 @@ function loadMathJax() {
   if (mathJaxLoadPromise) return mathJaxLoadPromise;
 
   window.MathJax = {
+    loader: { load: ["ui/safe"] },
     tex: {
+      // Plain question text must never load TeX extensions or create HTML links.
+      packages: { "[-]": ["require", "html"] },
+      autoload: { html: [] },
+      maxMacros: 10000,
+      maxBuffer: MAX_MATH_SOURCE_CHARS,
       inlineMath: [
         ["\\(", "\\)"],
         ["$", "$"],
@@ -22,6 +29,9 @@ function loadMathJax() {
     },
     options: {
       skipHtmlTags: ["script", "noscript", "style", "textarea", "pre", "code"],
+      safeOptions: {
+        allow: { URLs: "none", classes: "none", cssIDs: "none", styles: "none" },
+      },
     },
     startup: { typeset: false },
   };
@@ -34,7 +44,7 @@ function loadMathJax() {
       script = document.createElement("script");
       script.id = "acadbud-mathjax-script";
       script.async = true;
-      script.src = "https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js";
+      script.src = "https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-chtml.js";
       script.onload = finish;
       script.onerror = finish;
       document.head.appendChild(script);
@@ -46,7 +56,7 @@ function loadMathJax() {
   return mathJaxLoadPromise;
 }
 
-/** Render trusted plain-text question content with MathJax. React still escapes the source text. */
+/** Render untrusted question text with escaped HTML and restricted TeX. */
 export default function MathContent({
   children,
   as: Element = "span",
@@ -59,7 +69,7 @@ export default function MathContent({
   useEffect(() => {
     let cancelled = false;
     const node = elementRef.current;
-    if (!node || !/[\\$]/.test(source)) return undefined;
+    if (!node || source.length > MAX_MATH_SOURCE_CHARS || !/[\\$]/.test(source)) return undefined;
 
     loadMathJax()
       .then((mathJax) => {

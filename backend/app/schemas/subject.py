@@ -22,7 +22,17 @@ class SubjectCreate(BaseModel):
 
 
 class SubjectSyllabusOut(SubjectOut):
+    credits: int | None = None
+    semester: int | None = None
+    choice_group: str | None = None
+    choice_option: str | None = None
     units: list[UnitOut]
+    catalogue: dict | None = None
+    lab_activities: list[dict] = Field(default_factory=list)
+    resources: list[dict] = Field(default_factory=list)
+    course_details: list[dict] = Field(default_factory=list)
+    assessment_components: list[dict] = Field(default_factory=list)
+    subject_attributes: list[dict] = Field(default_factory=list)
 
 
 class SubjectUpdate(BaseModel):

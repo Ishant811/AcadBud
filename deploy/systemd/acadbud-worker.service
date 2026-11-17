@@ -17,8 +17,24 @@ NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
-ReadWritePaths=/var/lib/acadbud /opt/acadbud/backend/uploads
+ReadWritePaths=/var/lib/acadbud/private_pdf_imports
 UMask=0077
+MemoryMax=1G
+TasksMax=64
+CPUQuota=100%
+LimitCORE=0
+KillMode=control-group
+TimeoutStopSec=15
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictSUIDSGID=true
+LockPersonality=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# Keep user/mount/network namespaces available to unprivileged bubblewrap.
+# Do not add RestrictNamespaces=true or a broad syscall denylist without a probe.
+LogNamespace=acadbud
 
 [Install]
 WantedBy=multi-user.target

@@ -9,12 +9,17 @@ from app.core.database import get_db
 from app.core.deps import get_current_user, require_admin
 from app.models import (
     AuditEvent,
+    CollegeSubjectOverride,
+    CollegeSyllabusSelection,
     ClassMembership,
     Cohort,
     CohortAccessRequest,
     College,
     Notification,
     SemesterOffering,
+    StudentSubjectEnrollment,
+    Subject,
+    SyllabusVersionSubject,
     StudentStudyProfile,
     University,
     User,
@@ -24,6 +29,7 @@ from app.schemas.student_onboarding import (
     CohortAccessDecisionIn,
     StudentStudyProfileIn,
     StudentStudyProfileOut,
+    StudentSubjectEnrollmentUpdate,
 )
 
 router = APIRouter(tags=["Student onboarding"])
@@ -83,8 +89,9 @@ def create_university(
 ):
     university = University(name=body.name.strip(), slug=body.slug, country=body.country)
     db.add(university)
-    db.add(AuditEvent(actor_user_id=user.id, action="university.created", resource_type="university", event_data={"slug": body.slug}))
     try:
+        db.flush()
+        db.add(AuditEvent(actor_user_id=user.id, action="university.created", resource_type="university", resource_id=str(university.id), event_data={"slug": body.slug}))
         db.commit()
     except IntegrityError as exc:
         db.rollback()
@@ -208,6 +215,180 @@ def save_study_profile(
     return _profile_payload(db, user.id)
 
 
+@router.get("/me/subject-options")
+def get_my_subject_options(
+    user: User = Depends(get_current_user), db: Session = Depends(get_db),
+):
+    """List the published subjects available in the student's current semester."""
+    from app.services.catalogue_access import (
+        get_student_subject_context,
+        previous_student_choice_options,
+        selected_student_version_subject_ids,
+    )
+
+    context = get_student_subject_context(db, user, require_membership=False)
+    if context is None:
+        raise HTTPException(
+            status_code=409,
+            detail="A selected cohort, current semester offering and published syllabus are required before viewing subject options.",
+        )
+
+    selected_ids = selected_student_version_subject_ids(db, user) if context["membership"] is not None else set()
+    previous_choices = previous_student_choice_options(db, user, context) if context["membership"] is not None else {}
+    rows = db.execute(
+        select(SyllabusVersionSubject, Subject)
+        .join(Subject, Subject.id == SyllabusVersionSubject.subject_id)
+        .where(
+            SyllabusVersionSubject.syllabus_version_id == context["version"].id,
+            SyllabusVersionSubject.semester == context["semester"],
+        )
+        .order_by(SyllabusVersionSubject.position, Subject.code)
+    ).all()
+    items = []
+    for version_subject, subject in rows:
+        override = db.scalars(select(CollegeSubjectOverride).where(
+            CollegeSubjectOverride.selection_id == context["selection"].id,
+            CollegeSubjectOverride.version_subject_id == version_subject.id,
+        )).first()
+        items.append({
+            "version_subject_id": version_subject.id,
+            "subject_id": subject.id,
+            "code": (override.code_override if override and override.code_override is not None else version_subject.code_override or subject.code),
+            "name": (override.name_override if override and override.name_override is not None else version_subject.name_override or subject.name),
+            "type": (override.type_override if override and override.type_override is not None else version_subject.type_override or subject.type),
+            "semester": version_subject.semester,
+            "credits": version_subject.credits,
+            "choice_group": version_subject.choice_group,
+            "choice_option": version_subject.choice_option,
+            "blocked_by_previous_choice": bool(
+                version_subject.choice_group
+                and version_subject.choice_option
+                and version_subject.choice_option in previous_choices.get(version_subject.choice_group, set())
+            ),
+            "previous_semester_choice_options": sorted(previous_choices.get(version_subject.choice_group, set())) if version_subject.choice_group else [],
+            "position": version_subject.position,
+            "selected": version_subject.id in selected_ids,
+        })
+
+    return {
+        "semester_offering_id": context["offering"].id,
+        "semester": context["semester"],
+        "can_select": context["membership"] is not None,
+        "academic_year": context["offering"].academic_year,
+        "syllabus_version": {
+            "id": context["version"].id,
+            "code": context["version"].code,
+            "title": context["version"].title,
+            "academic_year": context["version"].academic_year,
+        },
+        "selected_version_subject_ids": sorted(selected_ids),
+        "subjects": items,
+    }
+
+
+@router.put("/me/subject-enrollments")
+def update_my_subject_enrollments(
+    body: StudentSubjectEnrollmentUpdate,
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    """Replace the student's active subject set while preserving enrolment history."""
+    from app.services.catalogue_access import get_student_subject_context, previous_student_choice_options
+
+    context = get_student_subject_context(db, user, require_membership=True)
+    if context is None:
+        raise HTTPException(
+            status_code=409,
+            detail="An approved class membership, current semester offering and published syllabus are required before choosing subjects.",
+        )
+    if body.semester_offering_id != context["offering"].id:
+        raise HTTPException(status_code=409, detail="Your semester offering changed. Refresh the subject list and try again.")
+
+    requested_ids = set(body.version_subject_ids)
+    valid_ids = set()
+    if requested_ids:
+        valid_ids = set(db.scalars(select(SyllabusVersionSubject.id).where(
+            SyllabusVersionSubject.id.in_(requested_ids),
+            SyllabusVersionSubject.syllabus_version_id == context["version"].id,
+            SyllabusVersionSubject.semester == context["semester"],
+        )).all())
+    if valid_ids != requested_ids:
+        raise HTTPException(status_code=422, detail="One or more selected subjects are not part of your current semester syllabus.")
+
+    if requested_ids:
+        chosen_rows = list(db.scalars(select(SyllabusVersionSubject).where(
+            SyllabusVersionSubject.id.in_(requested_ids),
+        )).all())
+        groups = [item.choice_group for item in chosen_rows if item.choice_group]
+        if len(groups) != len(set(groups)):
+            raise HTTPException(
+                status_code=422,
+                detail="Choose only one subject from each either/or course pair.",
+            )
+        previous_choices = previous_student_choice_options(db, user, context)
+        for item in chosen_rows:
+            previous_options = previous_choices.get(item.choice_group, set()) if item.choice_group else set()
+            if item.choice_option and item.choice_option in previous_options:
+                raise HTTPException(
+                    status_code=422,
+                    detail=(
+                        f"For the {item.choice_group.replace('_', ' ')} pair, choose the other course from Semester "
+                        f"{context['semester'] - 1}; {item.choice_option.replace('_', ' ')} was already selected."
+                    ),
+                )
+
+    now = datetime.now(timezone.utc)
+    existing = list(db.scalars(select(StudentSubjectEnrollment).where(
+        StudentSubjectEnrollment.user_id == user.id,
+        StudentSubjectEnrollment.semester_offering_id == context["offering"].id,
+    )).all())
+    by_version_subject = {row.version_subject_id: row for row in existing}
+    for version_subject_id in requested_ids:
+        row = by_version_subject.get(version_subject_id)
+        if row is None:
+            db.add(StudentSubjectEnrollment(
+                user_id=user.id,
+                semester_offering_id=context["offering"].id,
+                version_subject_id=version_subject_id,
+                is_active=True,
+                selected_by_user_id=user.id,
+                selected_at=now,
+            ))
+        elif not row.is_active:
+            row.is_active = True
+            row.selected_by_user_id = user.id
+            row.selected_at = now
+            row.deselected_at = None
+    for row in existing:
+        if row.is_active and row.version_subject_id not in requested_ids:
+            row.is_active = False
+            row.deselected_at = now
+
+    db.add(AuditEvent(
+        actor_user_id=user.id,
+        college_id=context["cohort"].college_id,
+        action="student.subjects_selected",
+        resource_type="semester_offering",
+        resource_id=str(context["offering"].id),
+        event_data={
+            "semester": context["semester"],
+            "syllabus_version_id": context["version"].id,
+            "version_subject_ids": sorted(requested_ids),
+        },
+    ))
+    try:
+        db.commit()
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="Your subject selections changed concurrently. Refresh and try again.") from exc
+    return {
+        "semester_offering_id": context["offering"].id,
+        "semester": context["semester"],
+        "selected_version_subject_ids": sorted(requested_ids),
+        "selected_count": len(requested_ids),
+    }
+
+
 @router.post("/me/cohort-access-request", status_code=201)
 def request_cohort_access(
     user: User = Depends(get_current_user), db: Session = Depends(get_db)
@@ -230,6 +411,10 @@ def request_cohort_access(
         if pending.cohort_id != profile.cohort_id:
             raise HTTPException(status_code=409, detail="You already have a pending request for another cohort")
         return {"id": pending.id, "status": pending.status, "cohort_id": pending.cohort_id}
+    from app.services.preferences import college_preferences
+    cohort = db.get(Cohort, profile.cohort_id)
+    if cohort and not college_preferences(db, cohort.college_id)["access_requests_enabled"]:
+        raise HTTPException(status_code=403, detail="This institution is not accepting new class-access requests. Contact its support team.")
     request = CohortAccessRequest(user_id=user.id, cohort_id=profile.cohort_id)
     db.add(request)
     try:

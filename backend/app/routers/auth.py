@@ -11,6 +11,7 @@ from app.core import config
 from app.core.database import get_db
 from app.core.deps import bearer, get_current_user, is_platform_admin
 from app.core.security import create_access_token, hash_password, verify_password
+from app.services.auth_sessions import record_session, register_provider_session, provider_details
 from app.core.supabase_auth import (
     SupabaseAuthError,
     decode_supabase_access_token,
@@ -114,12 +115,13 @@ def register(body: RegisterIn, db: Session = Depends(get_db), request: Request =
                     raise HTTPException(status_code=400, detail="Faculty invitation is missing its subject assignment")
                 db.add(FacultyAssignment(user_id=user.id, cohort_id=cohort.id, subject_id=invitation.subject_id, is_active=True))
             db.add(AuditEvent(actor_user_id=user.id, college_id=cohort.college_id, action="onboarding_invitation.redeemed", resource_type="onboarding_invitation", resource_id=str(invitation.id), event_data={"role": invitation.role, "cohort_id": cohort.id}))
+        session = record_session(db, user, provider="legacy", request=request)
         db.commit()
         db.refresh(user)
     except Exception:
         db.rollback()
         raise
-    return TokenOut(access_token=create_access_token(user.id))
+    return TokenOut(access_token=create_access_token(user.id, session_id=session.id))
 
 
 @router.post("/login", response_model=TokenOut)
@@ -130,10 +132,18 @@ def login(body: LoginIn, db: Session = Depends(get_db), request: Request = None)
         RateLimitRule(scope="ip", limit=18, window_seconds=900),
         RateLimitRule(scope="email_ip", limit=10, window_seconds=900, identity=f"{email}|{client_ip(request)}"),
     ))
-    user = db.scalars(select(User).where(User.email == email)).first()
-    if user is None or not user.password_hash or not verify_password(body.password, user.password_hash):
+    user = db.scalars(select(User).where(User.email == email).with_for_update().execution_options(populate_existing=True)).first()
+    if user is None or user.deactivated_at is not None or not user.password_hash or not verify_password(body.password, user.password_hash):
+        db.add(AuditEvent(action="auth.login_failed", resource_type="authentication",
+            event_data={"method": "legacy", "result": "Invalid email or password"}))
+        db.commit()
         raise HTTPException(status_code=401, detail="Invalid email or password")
-    return TokenOut(access_token=create_access_token(user.id))
+    db.add(AuditEvent(actor_user_id=user.id, college_id=user.college_id,
+        action="auth.login_succeeded", resource_type="user", resource_id=str(user.id),
+        event_data={"method": "legacy"}))
+    session = record_session(db, user, provider="legacy", request=request)
+    db.commit()
+    return TokenOut(access_token=create_access_token(user.id, session_id=session.id))
 
 
 @router.get("/me", response_model=UserOut)
@@ -175,6 +185,7 @@ def bootstrap_supabase_identity(
     except SupabaseAuthError as exc:
         raise HTTPException(status_code=401, detail=str(exc)) from exc
 
+    provider_details(claims)
     subject = str(profile.get("id", ""))
     email = str(profile.get("email", "")).strip().lower()
     metadata = profile.get("user_metadata")
@@ -214,6 +225,7 @@ def bootstrap_supabase_identity(
                 invitation_token=invitation_token,
                 full_name=full_name,
             )
+        register_provider_session(db, user, claims, request)
         # Backfill a display name from the provider only when an existing linked
         # account has none. Never overwrite a profile name the user already has.
         if full_name and not user.full_name:

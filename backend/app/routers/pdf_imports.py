@@ -4,7 +4,7 @@ import os
 import re
 import uuid
 
-from fastapi import APIRouter, Depends, File, Form, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Request, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,12 +15,14 @@ from app.models import PDFImportJob, User, Question, Topic, Unit, AuditEvent
 from app.services import questions as question_service
 from app.schemas.pdf_import import PDFImportOut
 from app.schemas.pdf_review import PDFReviewIn
+from app.services.upload_limits import enforce_upload_limit
 
 router = APIRouter(prefix="/imports/pdf", tags=["PDF imports"])
 admin_router = APIRouter(prefix="/admin/imports", tags=["PDF review administration"])
 
 @router.post("", response_model=PDFImportOut, status_code=status.HTTP_202_ACCEPTED)
-def upload_pdf(file: UploadFile = File(...), consent_to_ai_processing: bool = Form(...), user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def upload_pdf(file: UploadFile = File(...), consent_to_ai_processing: bool = Form(...), user: User = Depends(get_current_user), db: Session = Depends(get_db), request: Request = None):
+    enforce_upload_limit(db, request, user.id, kind="pdf")
     if not consent_to_ai_processing:
         raise HTTPException(status_code=400, detail="Consent is required because extracted text may be sent to Gemini for draft question extraction")
     if os.getenv("VERCEL"):
@@ -47,6 +49,10 @@ def upload_pdf(file: UploadFile = File(...), consent_to_ai_processing: bool = Fo
     job = PDFImportJob(user_id=user.id, college_id=user.college_id, original_filename=original, storage_path=str(target), status="queued")
     db.add(job)
     try:
+        db.flush()
+        db.add(AuditEvent(actor_user_id=user.id, college_id=job.college_id,
+            action="pdf_import.queued", resource_type="pdf_import_job", resource_id=str(job.id),
+            event_data={"filename": original, "status": "queued"}))
         db.commit()
         db.refresh(job)
     except Exception:

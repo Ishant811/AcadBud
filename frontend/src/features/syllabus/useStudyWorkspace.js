@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { loadStudyCatalogue } from "./studyWorkspaceData.js";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { accountQueryKey } from "../../lib/accountQueryKey.js";
 
 const EMPTY = [];
-const studyKey = (...parts) => ["study", ...parts];
 
 async function refresh(query) {
   const result = await query.refetch();
@@ -27,9 +27,10 @@ export function useStudyWorkspace({
   setError,
 }) {
   const queryClient = useQueryClient();
+  const studyKey = useCallback((...parts) => accountQueryKey("study", user?.id, ...parts), [user?.id]);
   const [frequencyYears, setFrequencyYears] = useState(5);
   const enabled = Boolean(token && user);
-  const needsStudyData = ["home", "subjects", "papers", "planner"].includes(
+  const needsStudyData = ["home", "subjects", "papers", "planner", "flashcards"].includes(
     page,
   );
 
@@ -41,9 +42,17 @@ export function useStudyWorkspace({
   const subjects = catalogueQuery.data?.subjects ?? EMPTY;
   const versionedSyllabus = catalogueQuery.data?.versionedSyllabus ?? null;
   const syllabusMessage = catalogueQuery.data?.syllabusMessage ?? "";
+  const subjectOptionsQuery = useQuery({
+    queryKey: studyKey("subject-options", activeCohortId || "none"),
+    enabled: enabled && page === "subjects" && Boolean(activeCohortId),
+    queryFn: studyApi.getMySubjectOptions,
+  });
+  const subjectOptionsData = subjectOptionsQuery.data;
+  const refetchCatalogue = catalogueQuery.refetch;
+  const refetchSubjectOptions = subjectOptionsQuery.refetch;
 
   useEffect(() => {
-    if (!subjects.length || page === "home") return;
+    if (!subjects.length || ["home", "subjects", "papers"].includes(page)) return;
     const selectedExists = subjects.some(
       (subject) => String(subject.id) === String(selectedSubjectId),
     );
@@ -62,7 +71,8 @@ export function useStudyWorkspace({
     enabled:
       enabled &&
       Boolean(selectedSubjectId) &&
-      ["subjects", "papers", "planner"].includes(page) &&
+      subjects.some((subject) => String(subject.id) === String(selectedSubjectId)) &&
+      ["subjects", "papers", "planner", "flashcards"].includes(page) &&
       catalogueQuery.isSuccess,
     queryFn: async () => {
       if (selectedVersionSubject) return selectedVersionSubject;
@@ -137,12 +147,13 @@ export function useStudyWorkspace({
 
   const activeError =
     (needsStudyData && catalogueQuery.error) ||
-    (["subjects", "papers", "planner"].includes(page) &&
+    (["subjects", "papers", "planner", "flashcards"].includes(page) &&
       subjectSyllabusQuery.error) ||
     (["home", "subjects"].includes(page) && progressQuery.error) ||
     (["subjects", "papers"].includes(page) && frequencyQuery.error) ||
     (page === "papers" &&
-      (practiceCollegesQuery.error || questionsQuery.error));
+      (practiceCollegesQuery.error || questionsQuery.error)) ||
+    (page === "subjects" && subjectOptionsQuery.error);
   useEffect(() => {
     if (activeError) setError(activeError.message);
   }, [activeError, setError]);
@@ -150,7 +161,8 @@ export function useStudyWorkspace({
   const studyLoading =
     enabled &&
     ((needsStudyData && catalogueQuery.isLoading) ||
-      (["subjects", "papers", "planner"].includes(page) &&
+      (page === "subjects" && subjectOptionsQuery.isLoading) ||
+      (["subjects", "papers", "planner", "flashcards"].includes(page) &&
         subjectSyllabusQuery.isLoading) ||
       (["home", "subjects"].includes(page) && progressQuery.isLoading) ||
       (["subjects", "papers"].includes(page) && frequencyQuery.isLoading) ||
@@ -181,6 +193,30 @@ export function useStudyWorkspace({
     () => refresh({ refetch: questionsQuery.refetch }),
     [questionsQuery.refetch],
   );
+  const [savingSubjectSelection, setSavingSubjectSelection] = useState(false);
+  const saveSubjectSelection = useCallback(
+    async (versionSubjectIds) => {
+      const semesterOfferingId = subjectOptionsData?.semester_offering_id;
+      if (!semesterOfferingId) throw new Error("Your current semester offering is unavailable. Refresh the subject list.");
+      setSavingSubjectSelection(true);
+      try {
+        const result = await studyApi.saveMySubjectSelection({
+          semester_offering_id: semesterOfferingId,
+          version_subject_ids: versionSubjectIds,
+        });
+        await queryClient.invalidateQueries({ queryKey: ["study"] });
+        await Promise.allSettled([refetchCatalogue(), refetchSubjectOptions()]);
+        return result;
+      } finally {
+        setSavingSubjectSelection(false);
+      }
+    },
+    [queryClient, refetchCatalogue, refetchSubjectOptions, studyApi, subjectOptionsData?.semester_offering_id],
+  );
+  const retrySubjectOptions = useCallback(
+    () => refresh({ refetch: subjectOptionsQuery.refetch }),
+    [subjectOptionsQuery.refetch],
+  );
   const revealAnswer = useCallback(
     (questionId) => studyApi.revealAnswer(questionId),
     [studyApi],
@@ -195,7 +231,7 @@ export function useStudyWorkspace({
         (current) =>
           current ? { ...current, syllabusMessage: message } : current,
       ),
-    [activeCohortId, queryClient],
+    [activeCohortId, queryClient, studyKey],
   );
 
   const topicRows = useMemo(
@@ -212,6 +248,12 @@ export function useStudyWorkspace({
 
   return {
     subjects,
+    subjectOptions: subjectOptionsQuery.data ?? null,
+    subjectOptionsLoading: subjectOptionsQuery.isLoading,
+    subjectOptionsError: Boolean(subjectOptionsQuery.isError && subjectOptionsQuery.data === undefined),
+    retrySubjectOptions,
+    saveSubjectSelection,
+    savingSubjectSelection,
     studyLoading,
     reset,
     catalogueLoading: catalogueQuery.isLoading,

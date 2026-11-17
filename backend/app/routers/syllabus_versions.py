@@ -1,4 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, File, Form, UploadFile, Request, Response
+from app.services.upload_limits import enforce_upload_limit
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -12,13 +13,93 @@ from app.models import (
     Unit, User, StudentStudyProfile,
 )
 from app.schemas.syllabus_version import (
-    SyllabusSelectionCreate, SyllabusVersionCreate, SyllabusVersionOut,
+    SyllabusSelectionCreate, SyllabusVersionCreate, SyllabusVersionOut, CurriculumPackageReview,
     SubjectOverrideUpdate, TopicOverrideUpdate, UnitOverrideUpdate, SyllabusVisibilityUpdate,
     VersionSubjectCreate, VersionTopicCreate, VersionUnitCreate,
 )
 from app.services.authorization import can_administer_college, is_platform_admin
 
 router = APIRouter(tags=["Versioned syllabus"])
+
+
+def _package_upload(file):
+    from app.services.curriculum_packages import MAX_ARCHIVE_BYTES
+    if not file.filename or not file.filename.lower().endswith(".zip"):
+        raise HTTPException(status_code=415, detail="Upload a curriculum ZIP package")
+    raw = file.file.read(MAX_ARCHIVE_BYTES + 1)
+    if len(raw) > MAX_ARCHIVE_BYTES:
+        raise HTTPException(status_code=413, detail="Curriculum ZIP must be 10 MB or smaller")
+    return raw
+
+
+@router.post("/admin/curriculum/packages/preview")
+def preview_curriculum_package(file: UploadFile = File(...), user: User = Depends(require_admin), db: Session = Depends(get_db), identity_mapping: str = Form("{}", max_length=128000), request: Request = None):
+    from app.services.curriculum_packages import parse_package, preview_package, parse_identity_mapping, PackageValidationError
+    _admin(db, user)
+    enforce_upload_limit(db, request, user.id, kind="curriculum_preview")
+    raw = _package_upload(file)
+    try:
+        return preview_package(db, parse_package(raw), parse_identity_mapping(identity_mapping))
+    except PackageValidationError as exc:
+        return {"valid": False, "errors": exc.errors}
+
+
+@router.post("/admin/curriculum/packages/import")
+def import_curriculum_package(file: UploadFile = File(...), expected_sha256: str = Form(..., pattern=r"^[a-f0-9]{64}$"), user: User = Depends(require_admin), db: Session = Depends(get_db), identity_mapping: str = Form("{}", max_length=128000), expected_mapping_sha256: str = Form("", max_length=64, pattern=r"^(?:[a-f0-9]{64})?$"), request: Request = None):
+    from app.services.curriculum_packages import import_package, parse_identity_mapping, PackageValidationError
+    _admin(db, user)
+    enforce_upload_limit(db, request, user.id, kind="curriculum_apply")
+    raw = _package_upload(file)
+    try:
+        result = import_package(db, raw, file.filename, user, expected_sha256, parse_identity_mapping(identity_mapping), expected_mapping_sha256 if isinstance(expected_mapping_sha256, str) else "")
+        db.commit()
+        return result
+    except PackageValidationError as exc:
+        db.rollback()
+        raise HTTPException(status_code=422, detail={"message": str(exc), "errors": exc.errors}) from exc
+    except IntegrityError as exc:
+        db.rollback()
+        raise HTTPException(status_code=409, detail="This edition changed during import. Validate the package again.") from exc
+    except Exception:
+        db.rollback()
+        raise
+
+
+@router.get("/admin/curriculum/packages")
+def list_curriculum_packages(user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    from app.models import CurriculumPackage
+    _admin(db, user)
+    return [{"id": row.id, "version_id": row.syllabus_version_id, "filename": row.filename, "sha256": row.sha256, "created_at": row.created_at, "reviewed_at": row.reviewed_at, "review_notes": row.review_notes, "report": row.report} for row in db.scalars(select(CurriculumPackage).order_by(CurriculumPackage.id.desc()).limit(50))]
+
+
+@router.get("/admin/curriculum/packages/{package_id}/source")
+def download_curriculum_package(package_id: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    from app.models import CurriculumPackage
+    _admin(db, user)
+    package = db.get(CurriculumPackage, package_id)
+    if package is None:
+        raise HTTPException(status_code=404, detail="Curriculum package not found")
+    return Response(content=package.archive, media_type="application/zip", headers={"Content-Disposition": f'attachment; filename="acadbud-curriculum-{package.id}.zip"', "Cache-Control": "no-store"})
+
+
+@router.post("/admin/curriculum/packages/{package_id}/review")
+def review_curriculum_package(package_id: int, body: "CurriculumPackageReview", user: User = Depends(require_admin), db: Session = Depends(get_db)):
+    from datetime import datetime, timezone
+    from app.models import CurriculumPackage
+    _admin(db, user)
+    package = db.get(CurriculumPackage, package_id)
+    if package is None:
+        raise HTTPException(status_code=404, detail="Curriculum package not found")
+    _version_is_draft(db, package.syllabus_version_id)
+    required = {issue["issue_id"] for issue in package.report.get("source_issues", [])}
+    if set(body.acknowledged_issue_ids) != required:
+        raise HTTPException(status_code=422, detail="Acknowledge every source issue listed for this package")
+    package.reviewed_at = datetime.now(timezone.utc)
+    package.reviewed_by_user_id = user.id
+    package.review_notes = body.notes.strip()
+    db.add(AuditEvent(actor_user_id=user.id, action="curriculum.package_reviewed", resource_type="syllabus_version", resource_id=str(package.syllabus_version_id), event_data={"package_id": package.id, "issue_ids": sorted(required), "review_notes": package.review_notes}))
+    db.commit()
+    return {"id": package.id, "reviewed_at": package.reviewed_at}
 
 
 def _admin(db: Session, user: User):
@@ -113,7 +194,7 @@ def add_version_subject(version_id: int, body: VersionSubjectCreate, user: User 
     if db.get(Subject, body.subject_id) is None:
         raise HTTPException(status_code=404, detail="Subject not found")
     item = SyllabusVersionSubject(syllabus_version_id=version_id, subject_id=body.subject_id,
-        position=body.position, code_override=body.code_override, name_override=body.name_override, type_override=body.type_override)
+        position=body.position, semester=body.semester, credits=body.credits, choice_group=body.choice_group, choice_option=body.choice_option, code_override=body.code_override, name_override=body.name_override, type_override=body.type_override)
     db.add(item)
     return _commit(db, item, user, "syllabus_version.subject_added")
 
@@ -126,7 +207,7 @@ def add_canonical_subject_structure(version_id: int, body: VersionSubjectCreate,
     if subject is None:
         raise HTTPException(status_code=404, detail="Subject not found")
     version_subject = SyllabusVersionSubject(
-        syllabus_version_id=version_id, subject_id=subject.id, position=body.position,
+        syllabus_version_id=version_id, subject_id=subject.id, position=body.position, semester=body.semester, credits=body.credits, choice_group=body.choice_group, choice_option=body.choice_option,
         code_override=body.code_override, name_override=body.name_override, type_override=body.type_override,
     )
     try:
@@ -154,8 +235,16 @@ def add_canonical_subject_structure(version_id: int, body: VersionSubjectCreate,
 
 
 @router.post("/admin/syllabus-versions/{version_id}/canonical-subjects/{subject_id}/sync")
-def sync_canonical_subject_structure(version_id: int, subject_id: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
-    """Add canonical units/topics missing from an existing draft's subject tree without overwriting its order or overrides."""
+def sync_canonical_subject_structure(
+    version_id: int,
+    subject_id: int,
+    user: User = Depends(require_admin),
+    db: Session = Depends(get_db),
+    semester: int = 1,
+):
+    """Sync one semester placement without overwriting its order or overrides."""
+    if semester < 1 or semester > 12:
+        raise HTTPException(status_code=422, detail="Semester must be between 1 and 12")
     _version_is_draft(db, version_id)
     subject = db.get(Subject, subject_id)
     if subject is None:
@@ -163,9 +252,10 @@ def sync_canonical_subject_structure(version_id: int, subject_id: int, user: Use
     version_subject = db.scalars(select(SyllabusVersionSubject).where(
         SyllabusVersionSubject.syllabus_version_id == version_id,
         SyllabusVersionSubject.subject_id == subject_id,
+        SyllabusVersionSubject.semester == semester,
     )).first()
     if version_subject is None:
-        raise HTTPException(status_code=404, detail="Add this subject to the draft before syncing its units/topics")
+        raise HTTPException(status_code=404, detail=f"Add this subject to the Semester {semester} draft before syncing its units/topics")
     units = list(db.scalars(select(Unit).where(Unit.subject_id == subject_id).order_by(Unit.number, Unit.id)))
     existing_units = list(db.scalars(select(SyllabusVersionUnit).where(SyllabusVersionUnit.version_subject_id == version_subject.id)))
     existing_by_unit = {item.unit_id: item for item in existing_units}
@@ -237,15 +327,23 @@ def add_version_topic(version_unit_id: int, body: VersionTopicCreate, user: User
 @router.post("/admin/syllabus-versions/{version_id}/publish", response_model=SyllabusVersionOut)
 def publish_syllabus_version(version_id: int, user: User = Depends(require_admin), db: Session = Depends(get_db)):
     version = _version_is_draft(db, version_id)
+    from app.models import CurriculumPackage
+    package = db.scalar(select(CurriculumPackage).where(CurriculumPackage.syllabus_version_id == version.id))
+    if package is not None and package.reviewed_at is None:
+        raise HTTPException(status_code=422, detail="Review the imported curriculum source package before publishing")
     version_subjects = list(db.scalars(select(SyllabusVersionSubject).where(SyllabusVersionSubject.syllabus_version_id == version.id)))
     if not version_subjects:
         raise HTTPException(status_code=422, detail="Add at least one subject before publishing")
     for version_subject in version_subjects:
         version_units = list(db.scalars(select(SyllabusVersionUnit).where(SyllabusVersionUnit.version_subject_id == version_subject.id)))
-        if not version_units:
+        subject_identity = next((key for key, value in package.mappings["subjects"].items() if value["subject_id"] == version_subject.subject_id), None) if package else None
+        source_activities = [row for row in package.tables.get("lab_activities", []) if f"{row['semester']}/{row['subject_code']}" == subject_identity] if package else []
+        if not version_units and not source_activities:
             raise HTTPException(status_code=422, detail=f"Version subject {version_subject.id} has no units/topics")
         for version_unit in version_units:
-            if db.scalars(select(SyllabusVersionTopic.id).where(SyllabusVersionTopic.version_unit_id == version_unit.id).limit(1)).first() is None:
+            unit = db.get(Unit, version_unit.unit_id)
+            has_activities = any(row.get("unit_number") == str(version_unit.position) for row in source_activities)
+            if not has_activities and db.scalars(select(SyllabusVersionTopic.id).where(SyllabusVersionTopic.version_unit_id == version_unit.id).limit(1)).first() is None:
                 raise HTTPException(status_code=422, detail=f"Version unit {version_unit.id} has no topics/experiments")
     version.status = "published"
     db.add(AuditEvent(actor_user_id=user.id, action="syllabus_version.published", resource_type="syllabus_version", resource_id=str(version.id), event_data={"code": version.code}))
@@ -450,8 +548,40 @@ def get_my_selected_syllabus(
     version = db.get(SyllabusVersion, selection.syllabus_version_id)
     if version is None or version.status != "published":
         raise HTTPException(status_code=409, detail="Selected syllabus version is not published")
-    subject_items = list(db.scalars(select(SyllabusVersionSubject).where(
-        SyllabusVersionSubject.syllabus_version_id == version.id).order_by(SyllabusVersionSubject.position)))
+    subject_query = select(SyllabusVersionSubject).where(
+        SyllabusVersionSubject.syllabus_version_id == version.id
+    )
+    active_semester = student_profile.semester if student_profile and student_profile.cohort_id == cohort_id else None
+    semester_offering_id = None
+    selected_version_subject_ids = None
+    if membership is not None and not is_platform_admin(db, user.id):
+        # Enrolled students see only subjects they actively selected for the
+        # current semester offering. An empty selection remains an empty list.
+        from app.services.catalogue_access import selected_student_version_subject_ids, get_student_subject_context
+        context = get_student_subject_context(db, user, require_membership=True)
+        if context is not None and context["cohort"].id == cohort_id:
+            active_semester = context["semester"]
+            semester_offering_id = context["offering"].id
+            selected_version_subject_ids = selected_student_version_subject_ids(db, user)
+        else:
+            selected_version_subject_ids = set()
+    elif selected_for_discovery:
+        # A selected cohort gets a metadata-only preview. Resolve a single
+        # offering just like the subject-options endpoint; never return every
+        # semester when the profile has no semester or the cohort is ambiguous.
+        from app.services.catalogue_access import get_student_subject_context
+        context = get_student_subject_context(db, user, require_membership=False)
+        if context is not None and context["cohort"].id == cohort_id:
+            active_semester = context["semester"]
+            subject_query = subject_query.where(SyllabusVersionSubject.semester == active_semester)
+        else:
+            subject_query = subject_query.where(SyllabusVersionSubject.id == -1)
+    elif active_semester is not None:
+        # Read-only onboarding preview is limited to the selected semester.
+        subject_query = subject_query.where(SyllabusVersionSubject.semester == active_semester)
+    if selected_version_subject_ids is not None:
+        subject_query = subject_query.where(SyllabusVersionSubject.id.in_(selected_version_subject_ids)) if selected_version_subject_ids else subject_query.where(SyllabusVersionSubject.id == -1)
+    subject_items = list(db.scalars(subject_query.order_by(SyllabusVersionSubject.position)))
     result_subjects = []
     for subject_item in subject_items:
         subject = db.get(Subject, subject_item.subject_id)
@@ -495,12 +625,21 @@ def get_my_selected_syllabus(
             "name": (subject_override.name_override if subject_override and subject_override.name_override is not None else subject_item.name_override or subject.name),
             "type": (subject_override.type_override if subject_override and subject_override.type_override is not None else subject_item.type_override or subject.type),
             "position": subject_item.position,
+            "semester": subject_item.semester,
+            "credits": subject_item.credits,
+            "choice_group": subject_item.choice_group,
+            "choice_option": subject_item.choice_option,
             "units": result_units,
         })
+    from app.services.curriculum_packages import enrich_subject
+    result_subjects = [enrich_subject(db, version.id, tree) for tree in result_subjects]
     return {
         "cohort_id": cohort_id,
         "selection_id": selection.id,
         "syllabus_version": {"id": version.id, "code": version.code, "title": version.title, "academic_year": version.academic_year},
         "effective_from": selection.effective_from,
+        "semester": active_semester,
+        "semester_offering_id": semester_offering_id,
+        "selection_required": membership is not None and not is_platform_admin(db, user.id) and not result_subjects,
         "subjects": result_subjects,
     }

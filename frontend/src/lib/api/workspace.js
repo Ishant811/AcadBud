@@ -60,6 +60,13 @@ export function createWorkspaceApi(api) {
       dashboard: ({ limit = 40 } = {}) => api(`/revision?limit=${encodeURIComponent(limit)}`),
       review: (questionId, rating, note) => api(`/revision/${encodeURIComponent(questionId)}/review`, json("POST", { rating, note })),
     },
+    flashcards: {
+      list: (topicId) => api(`/flashcards${topicId ? `?topic_id=${encodeURIComponent(topicId)}` : ""}`),
+      create: (body) => api("/flashcards", json("POST", body)),
+      update: (id, body) => api(`/flashcards/${encodeURIComponent(id)}`, json("PATCH", body)),
+      review: (id, rating, requestId) => api(`/flashcards/${encodeURIComponent(id)}/review`, json("POST", { rating, request_id: requestId })),
+      remove: (id) => api(`/flashcards/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    },
     classroom: {
       questions: ({ cohortId, subjectId, search = "", limit = 150 }) => {
         const params = new URLSearchParams({ cohort_id: String(cohortId), subject_id: String(subjectId), limit: String(limit) });

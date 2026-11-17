@@ -7,7 +7,7 @@ import types
 import unittest
 from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
-from uuid import uuid4
+from uuid import uuid4, uuid5, NAMESPACE_URL
 
 from fastapi import HTTPException
 from fastapi.security import HTTPAuthorizationCredentials
@@ -86,7 +86,7 @@ class SupabaseProvisioningTests(unittest.TestCase):
             "email_confirmed_at": datetime.now(timezone.utc).isoformat(),
             "user_metadata": metadata,
         }
-        with patch("app.routers.auth.decode_supabase_access_token", return_value={"sub": auth_subject, "email": token_email or email}), patch(
+        with patch("app.routers.auth.decode_supabase_access_token", return_value={"sub": auth_subject, "email": token_email or email, "session_id": str(uuid5(NAMESPACE_URL, auth_subject)), "amr": [{"method": "password", "timestamp": int(datetime.now(timezone.utc).timestamp())}]}), patch(
             "app.routers.auth.get_verified_supabase_user", return_value=profile
         ):
             return bootstrap_supabase_identity(
