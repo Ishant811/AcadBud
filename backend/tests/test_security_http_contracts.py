@@ -25,6 +25,34 @@ from app.models import (
 
 
 class SecurityHttpContractTests(unittest.TestCase):
+    def test_question_csv_preview_is_editor_only_and_confirmation_uses_same_scope(self):
+        path = "/questions/import-csv"
+        selection = {"syllabus_version_id": self.public_version.id, "semester": 1}
+        csv = (
+            "subject_code,topic_code,exam_year,exam_type,question_no,question_text,marks,paper_code\n"
+            "HTTP101,HTTP101-U1-T1,2026,end-sem,1a,Preview candidate,2,HTTP-PILOT-26\n"
+        )
+        files = {"file": ("questions.csv", csv, "text/csv")}
+        preview_params = {**selection, "preview": "true"}
+        self.current_user[0] = self.student
+        self.assertEqual(self.client.get(f"{path}/targets").status_code, 403)
+        self.assertEqual(self.client.post(path, params=preview_params, files=files).status_code, 403)
+
+        self.current_user[0] = self.platform_admin
+        targets = self.client.get(f"{path}/targets")
+        self.assertEqual(targets.status_code, 200)
+        self.assertIn(self.public_version.id, [edition["id"] for edition in targets.json()])
+        response = self.client.post(path, params=preview_params, files=files)
+        self.assertEqual(response.status_code, 200, response.text)
+        preview = response.json()
+        self.assertEqual(preview["ready"], 1)
+        self.assertEqual(preview["rows"][0]["target"]["topic_id"], self.topic.id)
+        self.assertEqual(self.db.query(Question).filter_by(paper_code="HTTP-PILOT-26").count(), 0)
+        self.assertEqual(self.client.post(path, params=selection, files=files).status_code, 422)
+        result = self.client.post(path, params={**selection, "preview_fingerprint": preview["fingerprint"]}, files=files)
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["created"], 1)
+
     def setUp(self):
         self.engine = create_engine("sqlite://", connect_args={"check_same_thread": False}, poolclass=StaticPool)
         Base.metadata.create_all(self.engine)

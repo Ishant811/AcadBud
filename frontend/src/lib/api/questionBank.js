@@ -11,6 +11,11 @@ export function createQuestionBankApi(api) {
     updateQuestionVerification: (id, body) => api(`/questions/${id}/verification`, json("PATCH", body)),
     updateQuestionFrequencyVerification: (id, body) => api(`/questions/${id}/frequency-verification`, json("PATCH", body)),
     deleteQuestion: (id) => api(`/questions/${id}`, { method: "DELETE" }),
-    importCsv: (body) => api("/questions/import-csv", { method: "POST", body }),
+    listCsvTargets: () => api("/questions/import-csv/targets"),
+    previewCsv: (body, selection) => api(`/questions/import-csv?${new URLSearchParams({ ...selection, preview: "true" })}`, { method: "POST", body }),
+    importCsv: (body, selection) => api(
+      `/questions/import-csv${selection ? `?${new URLSearchParams(selection)}` : ""}`,
+      { method: "POST", body },
+    ),
   };
 }

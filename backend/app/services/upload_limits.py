@@ -9,7 +9,7 @@ from app.services.rate_limiter import RateLimitRule, enforce_rate_limits
 def enforce_upload_limit(db, request, user_id: int, *, kind: str) -> None:
     budgets = {
         "image": (120, 600), "pdf": (10, 30),
-        "question_csv": (30, 150), "curriculum_csv": (30, 150),
+        "question_csv": (30, 150), "question_csv_preview": (60, 300), "curriculum_csv": (30, 150),
         "curriculum_preview": (60, 300), "curriculum_apply": (20, 100),
     }
     hourly, daily = budgets[kind]

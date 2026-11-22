@@ -507,19 +507,3 @@ def enrich_subject(db, version_id, tree):
             if topic["id"] in reverse_topics:
                 topic["code"] = reverse_topics[topic["id"]]
     return tree
-
-
-def resolve_package_topic(db, edition, semester, subject_code, topic_code):
-    """Resolve a question CSV against explicit source identities, not aliases alone."""
-    package = db.scalar(select(CurriculumPackage).join(SyllabusVersion, SyllabusVersion.id == CurriculumPackage.syllabus_version_id).where(SyllabusVersion.code == edition))
-    if package is None:
-        raise ValueError("Unknown curriculum_version for a source package")
-    matches = [row for row in package.tables["theory_topics"] if row["subject_code"].upper() == subject_code.upper() and row["topic_code"].upper() == topic_code.upper() and (not semester or row["semester"] == str(semester))]
-    if len(matches) != 1:
-        raise ValueError("Source topic/subject does not resolve uniquely in this curriculum version; include the correct semester")
-    row = matches[0]
-    subject = db.get(Subject, package.mappings["subjects"][_identity(row)]["subject_id"])
-    topic = db.get(Topic, package.mappings["topics"][row["topic_code"]])
-    if subject is None or topic is None or db.get(Unit, topic.unit_id).subject_id != subject.id:
-        raise ValueError("Imported topic mapping no longer matches its subject")
-    return subject, topic

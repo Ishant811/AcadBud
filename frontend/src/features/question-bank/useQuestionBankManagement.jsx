@@ -34,11 +34,9 @@ const [matrixText, setMatrixText] = useState(JSON.stringify(EMPTY_MATRIX, null, 
 const [imageFile, setImageFile] = useState(null);
 const [imagePreviewUrl, setImagePreviewUrl] = useState("");
 const [currentImageUrl, setCurrentImageUrl] = useState("");
-const [csvFile, setCsvFile] = useState(null);
 const [loading, setLoading] = useState(true);
 const [topicLoading, setTopicLoading] = useState(true);
 const [busy, setBusy] = useState(false);
-const [csvBusy, setCsvBusy] = useState(false);
 const [error, setError] = useState("");
 const [questionLoadError, setQuestionLoadError] = useState("");
 const [topicError, setTopicError] = useState("");
@@ -254,21 +252,6 @@ async function mutate(action, message) {
     } catch (e) { setError(e.message || "Operation failed."); }
     finally { setBusy(false); }
   }
-async function importCsv(event) {
-    event.preventDefault(); if (!csvFile) return;
-    setCsvBusy(true); setError(""); setNotice("");
-    try {
-      const body = new FormData(); body.append("file", csvFile);
-      const result = await questionBankApi.importCsv(body);
-      const report = `CSV processed: ${result.created} created, ${result.duplicates} duplicates skipped, ${result.errors.length} row error(s).`;
-      setNotice(report, true);
-      if (result.errors.length) setError(result.errors.slice(0, 8).map((item) => `Row ${item.row}: ${item.error}`).join("\n"));
-      setCsvFile(null); event.currentTarget.reset();
-      try { await loadQuestions(debouncedSearch); }
-      catch { setNotice(`${report} Import processing completed, but the catalogue could not be refreshed. Retry catalogue loading to see the latest records.`); }
-    } catch (e) { setError(e.message || "The CSV import could not be completed."); }
-    finally { setCsvBusy(false); }
-  }
 function setOption(i, key, value) { setOptions((rows) => rows.map((row, index) => index === i ? { ...row, [key]: value } : row)); }
 return {
   subjects,
@@ -297,12 +280,9 @@ return {
   matrixText,
   setMatrixText,
   setImageFile,
-  csvFile,
-  setCsvFile,
   loading,
   topicLoading,
   busy,
-  csvBusy,
   error,
   setError,
   questionLoadError,
@@ -316,6 +296,7 @@ return {
   setQualityFilter,
   loadTopics,
   reload,
+  refreshQuestions: () => loadQuestions(debouncedSearch),
   topicMap,
   selectedTopic,
   imagePreviewSrc,
@@ -334,7 +315,6 @@ return {
   removeQuestion,
   toggleFlag,
   togglePublic,
-  importCsv,
   setOption,
 };
 }

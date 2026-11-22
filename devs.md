@@ -418,9 +418,20 @@ correction or verification. A question image uses the uploaded hash filename.
 Question CSV requires `subject_code,topic_code,exam_year,exam_type,question_no,question_text,marks`.
 Optional fields include `paper_code`, `category`, `college`, `image`, `question_type`,
 `options_json`, `matrix_data_json`, `answer_text`, `solution_text`,
-`curriculum_version` and `semester`. Packaged-curriculum references use source
-codes plus edition/semester to resolve the intended canonical identities.
-Imports allow 500 rows/10 MiB and retain per-row successes with explicit errors;
+`curriculum_version` and `semester`. Choose a published edition and semester in
+Question Studio's Bulk upload tab. The preview resolves displayed or canonical
+course and topic codes against the selected syllabus and shows the unit, topic,
+duplicates and errors. Confirm the preview to save the ready rows together.
+If a CSV includes an edition or semester, it must agree with the selection.
+The API continues to accept legacy CSV uploads that use canonical codes.
+
+Use the current syllabus to assign `subject_code` and `topic_code`. The import
+derives the unit from that placement. Keep the original paper ID in `paper_code`
+and the original exam year, question number and marks in their respective fields.
+Optional `source_subject_code` and `source_session` columns give reviewers context
+in the preview and remain in the source CSV. Leave questions without a confident
+topic mapping out of the import batch.
+Imports allow 500 rows/10 MiB and report invalid rows and duplicates;
 structurally malformed CSV is rejected before writes. Contributor imports must
 not bypass ownership/publication rules through alternate header spelling.
 

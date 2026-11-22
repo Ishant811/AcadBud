@@ -38,17 +38,13 @@ def _check_image(image: str | None, upload_dir: Path | None) -> None:
         raise QuestionError(422, "Picture not found. Upload it first with POST /images")
 
 
+QUESTION_IDENTITY_FIELDS = (
+    "topic_id", "exam_year", "exam_type", "question_no", "paper_code", "category", "college",
+)
+
+
 def _find_duplicate(db: Session, values: dict, exclude_id: int | None = None) -> Question | None:
-    college = values["college"]
-    query = select(Question).where(
-        Question.topic_id == values["topic_id"],
-        Question.exam_year == values["exam_year"],
-        Question.exam_type == values["exam_type"],
-        Question.question_no == values["question_no"],
-        Question.paper_code == values.get("paper_code"),
-        Question.category == values["category"],
-        Question.college == college if college else Question.college.is_(None),
-    )
+    query = select(Question).filter_by(**{field: values[field] for field in QUESTION_IDENTITY_FIELDS})
     if exclude_id is not None:
         query = query.where(Question.id != exclude_id)
     return db.scalars(query).first()
@@ -92,6 +88,8 @@ def create_question(
     data: dict,
     upload_dir: Path | None = None,
     created_by_user_id: int | None = None,
+    *,
+    commit: bool = True,
 ) -> Question:
     values = _validated(db, {"image": None, "college": None, **data}, upload_dir)
     values["created_by_user_id"] = created_by_user_id
@@ -114,8 +112,9 @@ def create_question(
             "question_no": question.question_no,
         },
     ))
-    db.commit()
-    db.refresh(question)
+    if commit:
+        db.commit()
+        db.refresh(question)
     return question
 
 

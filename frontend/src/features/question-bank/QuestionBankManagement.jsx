@@ -1,11 +1,12 @@
+import QuestionCsvImport from "./QuestionCsvImport.jsx";
 import QuestionEditor from "./QuestionEditor.jsx";
 import QuestionQualityPanel from "./QuestionQualityPanel.jsx";
 import QuestionCatalogue from "./QuestionCatalogue.jsx";
 import { WorkspaceToast } from "@/components/ui/WorkspacePrimitives.jsx";
 
-import { CheckCircle2, FileSpreadsheet, Plus, RefreshCw, ShieldCheck, Upload, X } from "lucide-react";
+import { CheckCircle2, Plus, RefreshCw, ShieldCheck, X } from "lucide-react";
 
-import { QBField, QBButton } from "@/features/question-bank/QuestionBankUI.jsx";
+import { QBButton } from "@/features/question-bank/QuestionBankUI.jsx";
 
 import { useQuestionBankManagement } from "./useQuestionBankManagement.jsx";
 export default function QuestionBankManagement({workspace:w}) {
@@ -36,12 +37,9 @@ const {
   matrixText,
   setMatrixText,
   setImageFile,
-  csvFile,
-  setCsvFile,
   loading,
   topicLoading,
   busy,
-  csvBusy,
   error,
   setError,
   questionLoadError,
@@ -55,6 +53,7 @@ const {
   setQualityFilter,
   loadTopics,
   reload,
+  refreshQuestions,
   topicMap,
   selectedTopic,
   imagePreviewSrc,
@@ -73,7 +72,6 @@ const {
   removeQuestion,
   toggleFlag,
   togglePublic,
-  importCsv,
   setOption,
 } = useQuestionBankManagement(w);
 
@@ -111,7 +109,7 @@ return <div className="fresh-workspace" data-workspace="question-authoring"><hea
   imagePreviewSrc={imagePreviewSrc}
   busy={busy}
 />}
-    <details open hidden={showEditor || studioSection !== "imports"} className="fresh-surface fresh-csv-disclosure"><summary><span><FileSpreadsheet size={18} /><b>Bulk import questions from CSV</b><small>Upload a question sheet. Duplicate records are skipped; review any row errors after import.</small></span><Upload size={16} /></summary><form className="fresh-csv-form" onSubmit={importCsv}><QBField label="CSV file"><input type="file" accept=".csv,text/csv" onChange={(e) => setCsvFile(e.target.files?.[0] || null)} required /></QBField><p>Required columns: subject_code, topic_code, exam_year, exam_type, question_no, question_text, marks. Optional JSON columns must contain valid arrays.</p><button className="fresh-action fresh-action-solid" disabled={csvBusy || !csvFile}>{csvBusy ? "Importing…" : <><Upload size={14} /> Import CSV</>}</button></form></details>
+    {!showEditor && studioSection === "imports" && <QuestionCsvImport api={w.questionBankApi} onImported={refreshQuestions} />}
     <QuestionQualityPanel
   showEditor={showEditor}
   studioSection={studioSection}

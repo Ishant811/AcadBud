@@ -1,21 +1,21 @@
 """Admin endpoints for adding and fixing questions from the app's admin screen."""
-from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
 import json
+from typing import Annotated
 
-from pydantic import ValidationError
+from fastapi import APIRouter, Depends, File, HTTPException, Query, Request, Response, UploadFile
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.constants import QUESTION_CATEGORIES, pattern_of
 from app.core.database import get_db
 from app.core.deps import get_current_user, require_admin, require_question_editor
-from app.models import AuditEvent, Question, QuestionBankContributor, Subject, Topic, Unit, User
+from app.models import AuditEvent, Question, QuestionBankContributor, Topic, Unit, User
 from app.schemas.question import QuestionCreate, QuestionOut, QuestionUpdate, QuestionVerificationUpdate, QuestionAnswerRevealOut, QuestionFrequencyVerificationUpdate
 from pydantic import BaseModel, EmailStr
-from app.services import questions as service
+from app.services import question_csv, questions as service
 from app.services.authorization import is_platform_admin
 from app.services.catalogue_access import accessible_topic_ids, question_is_accessible, selected_college_name
-from app.services.csv_imports import CsvImportError, csv_integer, parse_csv_rows
+from app.services.csv_imports import CsvImportError
 from app.services.upload_limits import enforce_upload_limit
 
 router = APIRouter(prefix="/questions", tags=["Questions (admin)"])
@@ -95,99 +95,91 @@ def revoke_contributor(
     return Response(status_code=204)
 
 
+@router.get("/import-csv/targets")
+def list_question_csv_targets(
+    _editor: User = Depends(require_question_editor), db: Session = Depends(get_db),
+):
+    return question_csv.published_targets(db)
+
+
+def _prepare_question_csv(file, editor, db, syllabus_version_id, semester, *, lock=False):
+    try:
+        rows, file_digest = question_csv.parse_upload(file)
+        selection = None
+        if syllabus_version_id is not None and semester is not None:
+            selection = question_csv.scoped_topics(db, syllabus_version_id, semester, lock=lock)
+    except CsvImportError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+    if any(question_csv.publishes(row) for row in rows) and not is_platform_admin(db, editor.id):
+        raise HTTPException(status_code=403, detail="Only platform admins can publish questions to the public catalogue")
+    review, ready = question_csv.prepare_rows(db, rows, selection)
+    fingerprint = question_csv.review_fingerprint(file_digest, selection, review) if selection else None
+    return review, ready, fingerprint
+
+
+def preview_questions_csv(
+    syllabus_version_id: int,
+    semester: int,
+    file: UploadFile,
+    editor: User,
+    db: Session,
+    request: Request = None,
+):
+    """Review the exact mappings and import results without writing any questions."""
+    enforce_upload_limit(db, request, editor.id, kind="question_csv_preview")
+    review, ready, fingerprint = _prepare_question_csv(file, editor, db, syllabus_version_id, semester)
+    return {
+        "rows": review, "ready": len(ready), "fingerprint": fingerprint,
+        "duplicates": sum(item["status"] == "duplicate" for item in review),
+        "errors": sum(item["status"] == "error" for item in review),
+    }
+
+
 @router.post("/import-csv")
 def import_questions_csv(
     file: UploadFile = File(...),
     _editor: User = Depends(require_question_editor),
     db: Session = Depends(get_db),
     request: Request = None,
+    syllabus_version_id: Annotated[int | None, Query(gt=0)] = None,
+    semester: Annotated[int | None, Query(ge=1, le=12)] = None,
+    preview_fingerprint: Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")] = None,
+    preview: bool = False,
 ):
-    """Import questions from a CSV export; valid rows are saved and row errors returned."""
+    """Preview or import CSV. Both operations share the upload limit at the proxy."""
+    if preview:
+        if syllabus_version_id is None or semester is None:
+            raise HTTPException(status_code=422, detail="Select a syllabus edition and semester before previewing the CSV")
+        return preview_questions_csv(syllabus_version_id, semester, file, _editor, db, request)
+    scoped = any(value is not None for value in (syllabus_version_id, semester, preview_fingerprint))
+    if scoped and (syllabus_version_id is None or semester is None or not preview_fingerprint):
+        raise HTTPException(status_code=422, detail="Select a syllabus edition and semester, then preview the CSV before importing")
     enforce_upload_limit(db, request, _editor.id, kind="question_csv")
-    if not file.filename or not file.filename.lower().endswith(".csv"):
-        raise HTTPException(status_code=415, detail="Upload a .csv file")
-    raw = file.file.read(10 * 1024 * 1024 + 1)
-    if len(raw) > 10 * 1024 * 1024:
-        raise HTTPException(status_code=413, detail="CSV must be 10 MB or smaller")
-    required = {"subject_code", "topic_code", "exam_year", "exam_type", "question_no", "question_text", "marks"}
-    try:
-        rows = parse_csv_rows(raw, required=required, max_rows=500)
-    except CsvImportError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
-    if not is_platform_admin(db, _editor.id) and any((row.get("is_public") or "").strip().lower() in {"1", "true", "yes"} for row in rows):
-        raise HTTPException(status_code=403, detail="Only platform admins can publish questions to the public catalogue")
+    review, ready, fingerprint = _prepare_question_csv(file, _editor, db, syllabus_version_id, semester, lock=scoped)
+    if scoped and preview_fingerprint != fingerprint:
+        raise HTTPException(status_code=409, detail="The CSV or its preview results have changed. Preview the file again before importing.")
 
     created = 0
-    duplicates = 0
-    errors: list[dict] = []
-    for row_number, row in enumerate(rows, start=2):
+    duplicates = sum(item["status"] == "duplicate" for item in review)
+    errors = [{"row": item["row"], "error": item["error"]} for item in review if item["status"] == "error"]
+    for row_number, values in ready:
         try:
-            subject_code = row["subject_code"].upper()
-            topic_code = row["topic_code"].upper()
-            if row.get("curriculum_version"):
-                from app.services.curriculum_packages import resolve_package_topic
-                semester = csv_integer(row, "semester") if row.get("semester") else None
-                subject, topic = resolve_package_topic(db, row["curriculum_version"], semester, subject_code, topic_code)
-            else:
-                subject = db.scalars(select(Subject).where(Subject.code == subject_code)).first()
-                topic = db.scalars(select(Topic).where(Topic.code == topic_code)).first()
-            if subject is None:
-                raise ValueError(f"Unknown subject_code '{subject_code}'")
-            if topic is None:
-                raise ValueError(f"Unknown topic_code '{topic_code}'")
-            unit = db.get(Unit, topic.unit_id)
-            if unit is None or unit.subject_id != subject.id:
-                raise ValueError(f"Topic '{topic_code}' does not belong to subject '{subject_code}'. For an imported source package, include curriculum_version and semester.")
-
-            def json_cell(name):
-                value = row.get(name, "")
-                if not value:
-                    return None
-                parsed = json.loads(value)
-                if not isinstance(parsed, (list, dict)):
-                    raise ValueError(f"{name} must contain a JSON array or object")
-                return parsed
-
-            data = {
-                "topic_id": topic.id,
-                "exam_year": csv_integer(row, "exam_year"),
-                "exam_type": row["exam_type"].lower(),
-                "question_no": row["question_no"],
-                "paper_code": row.get("paper_code") or None,
-                "question_text": row["question_text"],
-                "marks": csv_integer(row, "marks"),
-                "category": row.get("category") or "pyq",
-                "is_public": (row.get("is_public", "").strip().lower() in {"1", "true", "yes"}),
-                "college": row.get("college") or None,
-                "image": row.get("image") or None,
-                "question_type": row.get("question_type") or "descriptive",
-                "options": json_cell("options_json"),
-                "matrix_data": json_cell("matrix_data_json"),
-                "answer_text": row.get("answer_text") or None,
-                "solution_text": row.get("solution_text") or None,
-            }
-            body = QuestionCreate(**data)
-            service.create_question(db, body.model_dump(), created_by_user_id=_editor.id)
+            service.create_question(db, values, created_by_user_id=_editor.id, commit=not scoped)
             created += 1
         except service.QuestionError as exc:
             db.rollback()
+            if scoped:
+                raise HTTPException(status_code=409, detail="An import row changed during confirmation. Preview the file again.") from exc
             if exc.status_code == 409:
                 duplicates += 1
             else:
                 errors.append({"row": row_number, "error": exc.detail})
-        except ValidationError as exc:
-            db.rollback()
-            message = "; ".join(f"{'.'.join(map(str, issue['loc']))}: {issue['msg']}" for issue in exc.errors(include_input=False, include_context=False, include_url=False))
-            errors.append({"row": row_number, "error": message})
-        except (ValueError, TypeError, KeyError, json.JSONDecodeError) as exc:
-            db.rollback()
-            errors.append({"row": row_number, "error": str(exc)})
     db.add(AuditEvent(actor_user_id=_editor.id, college_id=_editor.college_id,
         action="question.csv_imported", resource_type="question_import",
-        event_data={"rows_processed": len(rows), "questions_created": created,
+        event_data={"rows_processed": len(review), "questions_created": created,
                     "duplicates_skipped": duplicates, "rows_rejected": len(errors)}))
     db.commit()
-    return {"processed": len(rows), "created": created, "duplicates": duplicates, "errors": errors}
+    return {"processed": len(review), "created": created, "duplicates": duplicates, "errors": sorted(errors, key=lambda item: item["row"])}
 
 
 def _get_or_404(db: Session, question_id: int) -> Question:

@@ -275,8 +275,8 @@ test("question authoring reports partial image failure without inviting a duplic
 test("question verification, deletion, and CSV import distinguish committed writes from failed refreshes", () => {
   const questionBank = readQuestionBankFeature();
   assert.match(questionBank, /await action\(\);\s*setNotice\(message\);\s*try \{ await loadQuestions\(debouncedSearch\); \}\s*catch \{ setNotice\(`\$\{message\} The change was saved, but the catalogue could not be refreshed/);
-  assert.match(questionBank, /const report = `CSV processed: \$\{result\.created\} created/);
-  assert.match(questionBank, /Import processing completed, but the catalogue could not be refreshed/);
+  const csv = read("features/question-bank/QuestionCsvImport.jsx");
+  assert.match(csv, /await api\.importCsv[\s\S]*setStatus\(message\);[\s\S]*await onImported\(\);[\s\S]*Refresh the question library to see the new records/);
 });
 
 test("opening a new question cannot silently discard an in-progress editor", () => {
