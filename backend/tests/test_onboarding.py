@@ -12,7 +12,7 @@ if "bcrypt" not in sys.modules and importlib.util.find_spec("bcrypt") is None:
     sys.modules["bcrypt"] = types.SimpleNamespace()
 
 from app.core.database import Base
-from app.models import AuditEvent, ClassMembership, College, Cohort, FacultyAssignment, OnboardingInvitation, PlatformAdmin, Program, Subject, User
+from app.models import AppSetting, AuditEvent, AuthIdentity, ClassMembership, College, Cohort, FacultyAssignment, OnboardingInvitation, PlatformAdmin, Program, Subject, User
 from app.routers.admin_scopes import create_invitation, revoke_invitation
 from app.routers.auth import register
 from app.schemas.onboarding import InvitationCreate
@@ -42,6 +42,52 @@ class OnboardingInvitationTests(unittest.TestCase):
     def tearDown(self):
         self.db.close()
         self.engine.dispose()
+
+    def test_existing_email_requires_explicit_account_upgrade(self):
+        with self.assertRaises(HTTPException) as error:
+            create_invitation(InvitationCreate(email=self.admin.email, cohort_id=self.cohort.id), self.admin, self.db)
+        self.assertEqual(error.exception.status_code, 409)
+        self.assertEqual(len(list(self.db.scalars(select(OnboardingInvitation)))), 0)
+
+    def test_admin_can_issue_upgrade_under_approval_policy_without_changing_access(self):
+        self.db.add(AppSetting(key="registration_mode", value="approval_required"))
+        self.db.commit()
+        result = create_invitation(InvitationCreate(email=self.admin.email, cohort_id=self.cohort.id, account_upgrade=True), self.admin, self.db)
+        self.assertTrue(result.account_upgrade)
+        self.assertTrue(result.invitation_token.startswith("upgrade_"))
+        self.assertIsNotNone(self.db.get(PlatformAdmin, self.admin.id))
+        self.assertEqual(len(list(self.db.scalars(select(ClassMembership)))), 0)
+        event = self.db.scalar(select(AuditEvent).where(AuditEvent.action == "onboarding_invitation.created"))
+        self.assertTrue(event.event_data["account_upgrade"])
+        self.assertNotIn(result.invitation_token, str(event.event_data))
+
+    def test_upgrade_requires_existing_active_unlinked_local_account(self):
+        for email in ("missing@example.com", self.admin.email):
+            if email == self.admin.email:
+                self.admin.deactivated_at = datetime.now(timezone.utc)
+                self.db.commit()
+            with self.assertRaises(HTTPException) as error:
+                create_invitation(InvitationCreate(email=email, cohort_id=self.cohort.id, account_upgrade=True), self.admin, self.db)
+            self.assertEqual(error.exception.status_code, 409)
+        self.admin.deactivated_at = None
+        self.db.add(AuthIdentity(user_id=self.admin.id, provider="supabase", provider_subject="already-linked", email_at_link=self.admin.email, email_verified_at=datetime.now(timezone.utc)))
+        self.db.commit()
+        with self.assertRaises(HTTPException) as error:
+            create_invitation(InvitationCreate(email=self.admin.email, cohort_id=self.cohort.id, account_upgrade=True), self.admin, self.db)
+        self.assertEqual(error.exception.status_code, 409)
+
+    def test_upgrade_creation_is_platform_admin_only(self):
+        student = User(email="upgrade-student@example.com", password_hash="x")
+        self.db.add(student)
+        self.db.commit()
+        with self.assertRaises(HTTPException) as error:
+            create_invitation(InvitationCreate(email=student.email, cohort_id=self.cohort.id, account_upgrade=True), student, self.db)
+        self.assertEqual(error.exception.status_code, 403)
+
+    def test_upgrade_cannot_assign_a_privileged_role(self):
+        from pydantic import ValidationError
+        with self.assertRaises(ValidationError):
+            InvitationCreate(email=self.admin.email, cohort_id=self.cohort.id, role="cr", account_upgrade=True)
 
     def test_invitation_token_is_hashed_and_redeem_assigns_student(self):
         result = create_invitation(InvitationCreate(email="new@example.com", role="student", cohort_id=self.cohort.id), self.admin, self.db)

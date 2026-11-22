@@ -12,6 +12,7 @@ from app.core.deps import get_current_user
 from app.core.security import create_access_token, hash_password, verify_password
 from app.models import AccountSecurityState, AuditEvent, AuthIdentity, AuthSession, User
 from app.services.auth_sessions import record_session, revoke_sessions, utc
+from app.services.auth_identity import has_supabase_identity
 from app.services.rate_limiter import RateLimitRule, enforce_rate_limits
 
 router = APIRouter(prefix="/me/security", tags=["Account security"])
@@ -49,7 +50,7 @@ def security_overview(user: User = Depends(get_current_user), db: Session = Depe
         "email_verified": identity is not None,
         "email_verified_at": utc(identity.email_verified_at) if identity else None,
         "email_verification_available": bool(config.AUTH_MODE in {"hybrid", "supabase"} and config.SUPABASE_AUTH_CONFIGURED),
-        "local_password_available": current.provider == "legacy" and bool(user.password_hash) and config.AUTH_MODE in {"legacy", "hybrid"},
+        "local_password_available": current.provider == "legacy" and bool(user.password_hash) and config.AUTH_MODE in {"legacy", "hybrid"} and not has_supabase_identity(db, user.id),
         "password_changed_at": utc(state.password_changed_at) if state else None,
         "current_session_id": current.id,
         "session_count": db.scalar(select(func.count()).select_from(AuthSession).where(*active)) or 0,
@@ -92,6 +93,8 @@ def change_password(body: ChangePasswordIn, request: Request, user: User = Depen
     db.refresh(user)
     db.refresh(row)
     current_session(db, user)
+    if has_supabase_identity(db, user.id):
+        raise HTTPException(status_code=409, detail="This password is managed by your authentication provider")
     if not verify_password(body.current_password.get_secret_value(), user.password_hash):
         # A wrong current password is not a failed bearer session.
         raise HTTPException(status_code=400, detail="Your current password was not accepted")

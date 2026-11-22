@@ -1,12 +1,41 @@
 """Explicit, auditable linking between Supabase identities and AcadBud users."""
 from datetime import datetime, timezone
+import hashlib
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.security import verify_password
-from app.models import AuditEvent, AuthIdentity, User
+from app.models import AuditEvent, AuthIdentity, OnboardingInvitation, User
+
+UPGRADE_INVITATION_PREFIX = "upgrade_"
+
+
+def consume_upgrade_invitation(db: Session, user: User, token: str | None) -> None:
+    """Record a valid upgrade invitation after independent account-control proof.
+
+    The existing-account link owns authorization. This invitation never assigns
+    membership or roles and cannot prevent retries of an already verified link.
+    """
+    if not token or not token.startswith(UPGRADE_INVITATION_PREFIX):
+        return
+    now = datetime.now(timezone.utc)
+    invitation = db.scalar(select(OnboardingInvitation).where(
+        OnboardingInvitation.token_hash == hashlib.sha256(token.encode()).hexdigest(),
+        func.lower(OnboardingInvitation.email) == user.email.strip().lower(),
+    ))
+    if invitation is None:
+        return
+    claimed = db.execute(update(OnboardingInvitation).where(
+        OnboardingInvitation.id == invitation.id,
+        OnboardingInvitation.used_at.is_(None), OnboardingInvitation.revoked_at.is_(None),
+        OnboardingInvitation.expires_at > now,
+    ).values(used_at=now).execution_options(synchronize_session=False))
+    if claimed.rowcount == 1:
+        db.add(AuditEvent(actor_user_id=user.id, college_id=user.college_id,
+            action="onboarding_invitation.redeemed", resource_type="onboarding_invitation",
+            resource_id=str(invitation.id), event_data={"purpose": "account_upgrade"}))
 
 
 class IdentityLinkError(ValueError):
@@ -25,6 +54,13 @@ def find_auth_identity(db: Session, provider: str, subject: str) -> AuthIdentity
 def find_supabase_identity(db: Session, subject: str) -> AuthIdentity | None:
     """Compatibility/readability wrapper for the current Supabase provider."""
     return find_auth_identity(db, "supabase", subject)
+
+
+def has_supabase_identity(db: Session, user_id: int) -> bool:
+    """Linked accounts use provider passwords, including during hybrid rollout."""
+    return db.scalar(select(AuthIdentity.id).where(
+        AuthIdentity.provider == "supabase", AuthIdentity.user_id == user_id,
+    )) is not None
 
 
 def link_supabase_identity_to_existing_user(
@@ -58,7 +94,12 @@ def link_supabase_identity_to_existing_user(
             )
         return user
 
-    user = db.scalars(select(User).where(func.lower(User.email) == normalized_email)).first()
+    # Serialize first linking with legacy login and password changes. A login
+    # waiting on this row must observe the committed provider link before it
+    # decides whether the old local password is still a supported credential.
+    user = db.scalars(select(User).where(
+        func.lower(User.email) == normalized_email,
+    ).with_for_update().execution_options(populate_existing=True)).first()
     if user is None:
         return None
     if user.deactivated_at is not None:

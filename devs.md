@@ -159,7 +159,12 @@ Legacy passwords use SHA-256 prehash plus bcrypt, with compatibility for previou
 bcrypt hashes. Legacy authentication has no built-in email verification or email
 password-reset delivery. Keep provider mode disabled until its complete flow has
 been verified. `hybrid` accepts legacy and linked provider sessions; `supabase`
-removes the legacy authentication fallback.
+removes the legacy authentication fallback. Once an account is linked to
+Supabase, its local password login and password-change endpoints are disabled
+even in hybrid/legacy mode. This prevents the previous password from bypassing
+provider recovery. Existing tracked legacy sessions continue until expiry or
+revocation. Rolling configuration back to legacy does not re-enable local password
+login for linked accounts; plan provider access before linking production users.
 
 Provider subjects map to stable internal user IDs. A confirmed email alone cannot
 claim an existing legacy account: linking requires its previous password or a
@@ -201,6 +206,56 @@ after catalogue changes; live study operations use current access scope.
 5. Verify signup, wrong/expired codes, resend, confirmation links, generic recovery
    feedback, password update, refresh, logout and account isolation. Require MFA
    for privileged accounts through the chosen provider/operator policy.
+
+#### Account email delivery
+
+Production account emails use Supabase Auth with Brevo custom SMTP. The sending
+domain is `notify.acadbud.in`, with sender name `AcadBud` and sender address
+`noreply@notify.acadbud.in`. In Supabase's SMTP settings, use
+`smtp-relay.brevo.com`, port `465` (TLS), the SMTP login displayed by Brevo and a
+dedicated SMTP key. Enter credentials directly in the provider dashboard; never
+put them in frontend configuration or commit them. Saving SMTP settings alone
+does not activate Supabase login in AcadBud.
+
+The versioned templates use a code entered in the existing verification/recovery
+screen. They contain no token-bearing links, so email link scanners cannot consume
+the code by following a link. Copy the entire HTML into the matching Supabase
+Auth email-template editor, preserving the `{{ .Token }}` placeholder:
+
+| Supabase template | Subject | HTML source |
+| --- | --- | --- |
+| Confirm sign up | Verify your AcadBud email | [confirm_signup.html](supabase/email_templates/confirm_signup.html) |
+| Reset password | Reset your AcadBud password | [reset_password.html](supabase/email_templates/reset_password.html) |
+
+Set the Supabase Site URL to `https://acadbud.in` and allow the exact frontend
+redirect `https://acadbud.in/`. Keep any separately required, reviewed redirects;
+do not add broad production wildcards. Email confirmation must be enabled before
+the provider login flow is activated. Test delivery and account linking with an
+authorized test account before changing the live authentication modes. A legacy
+AcadBud account does not automatically become a Supabase Auth account; linking
+still requires its previous AcadBud password. Never claim an existing account
+solely on proof of email ownership.
+
+These SMTP settings cover Supabase account emails. AcadBud's class invitation
+tokens are separate from Supabase's **Invite user** template. Automatic class
+invitation and application notification delivery require backend integration;
+SMTP setup alone does not send those messages.
+
+For an existing account, a platform admin can select **Upgrade existing account
+sign-in** in the invitation form (API: `account_upgrade=true`). This is also
+available under approval-required registration. Upgrade invitations require an
+active, unlinked account with a local password. The recipient uses the invited
+email in verified signup, then supplies their previous AcadBud password to link
+the provider identity to the same internal user ID. Existing profile data, roles
+and memberships stay unchanged. Upgrade tokens are hashed, expire normally and
+cannot create new application profiles through either authentication path. Their
+redemption is recorded after successful account linking. The existing signup
+hook supports these invitations without a schema or hook-function change.
+
+References: [Supabase SMTP](https://supabase.com/docs/guides/auth/auth-smtp),
+[email templates](https://supabase.com/docs/guides/auth/auth-email-templates),
+[redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls), and
+[Brevo SMTP](https://help.brevo.com/hc/en-us/articles/7924908994450-Send-transactional-emails-using-Brevo-SMTP).
 
 Registration modes are `invite_only`, `approval_required` and `open`. Restricted
 modes need valid invitation-backed admission; a beta request is not a verified

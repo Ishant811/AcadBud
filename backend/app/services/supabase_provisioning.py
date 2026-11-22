@@ -21,7 +21,7 @@ from app.models import (
     User,
 )
 from app.services.access_policy import VALID_REGISTRATION_MODES
-from app.services.auth_identity import find_supabase_identity
+from app.services.auth_identity import UPGRADE_INVITATION_PREFIX, find_supabase_identity
 
 
 class SupabaseProvisioningError(ValueError):
@@ -147,6 +147,11 @@ def provision_verified_supabase_identity(
     if existing_users:
         raise SupabaseProvisioningError(
             "An AcadBud account already uses this email. Link the existing account using its previous AcadBud password."
+        )
+
+    if invitation_token and invitation_token.strip().startswith(UPGRADE_INVITATION_PREFIX):
+        raise SupabaseProvisioningError(
+            "This invitation upgrades an existing account; it cannot create a new AcadBud profile.", status_code=403,
         )
 
     now = datetime.now(timezone.utc)

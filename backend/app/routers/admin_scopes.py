@@ -21,6 +21,7 @@ from app.schemas.admin_scopes import (
 from app.schemas.onboarding import InvitationCreate, InvitationCreated, InvitationOut
 from app.services.authorization import can_administer_college, is_platform_admin
 from app.services.access_policy import current_registration_mode
+from app.services.auth_identity import UPGRADE_INVITATION_PREFIX, has_supabase_identity
 
 router = APIRouter(prefix="/admin", tags=["College administration"])
 
@@ -378,10 +379,16 @@ def deactivate_faculty_assignment(assignment_id: int, user: User = Depends(get_c
 @router.post("/invitations", response_model=InvitationCreated, status_code=201)
 def create_invitation(body: InvitationCreate, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
     _require_platform_admin(db, user)
-    if current_registration_mode(db) == "approval_required":
+    if current_registration_mode(db) == "approval_required" and not body.account_upgrade:
         raise HTTPException(status_code=403, detail="Direct invitations are disabled in approval-required mode. Approve a beta access request to issue an invitation.")
     email = str(body.email).strip().lower()
-    if db.scalars(select(User.id).where(User.email == email)).first() is not None:
+    existing = list(db.scalars(select(User).where(func.lower(User.email) == email).limit(2)))
+    if body.account_upgrade:
+        if len(existing) != 1 or existing[0].deactivated_at is not None or not existing[0].password_hash:
+            raise HTTPException(status_code=409, detail="An active existing account with a local password is required for an upgrade invitation")
+        if has_supabase_identity(db, existing[0].id):
+            raise HTTPException(status_code=409, detail="This account already uses Supabase sign-in")
+    elif existing:
         raise HTTPException(status_code=409, detail="An account with this email already exists")
     cohort = db.get(Cohort, body.cohort_id)
     if cohort is None:
@@ -397,6 +404,8 @@ def create_invitation(body: InvitationCreate, user: User = Depends(get_current_u
     for old in previous:
         old.revoked_at = now
     token = secrets.token_urlsafe(32)
+    if body.account_upgrade:
+        token = UPGRADE_INVITATION_PREFIX + token
     invitation = OnboardingInvitation(
         email=email, token_hash=hashlib.sha256(token.encode()).hexdigest(), role=body.role,
         cohort_id=cohort.id, subject_id=body.subject_id, created_by_user_id=user.id,
@@ -405,13 +414,13 @@ def create_invitation(body: InvitationCreate, user: User = Depends(get_current_u
     db.add(invitation)
     try:
         db.flush()
-        db.add(AuditEvent(actor_user_id=user.id, college_id=cohort.college_id, action="onboarding_invitation.created", resource_type="onboarding_invitation", resource_id=str(invitation.id), event_data={"email": email, "role": body.role, "cohort_id": cohort.id}))
+        db.add(AuditEvent(actor_user_id=user.id, college_id=cohort.college_id, action="onboarding_invitation.created", resource_type="onboarding_invitation", resource_id=str(invitation.id), event_data={"email": email, "role": body.role, "cohort_id": cohort.id, "account_upgrade": body.account_upgrade}))
         db.commit()
         db.refresh(invitation)
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="Could not create invitation") from exc
-    return InvitationCreated(id=invitation.id, email=invitation.email, role=invitation.role, cohort_id=invitation.cohort_id, subject_id=invitation.subject_id, expires_at=invitation.expires_at, invitation_token=token)
+    return InvitationCreated(id=invitation.id, email=invitation.email, role=invitation.role, cohort_id=invitation.cohort_id, subject_id=invitation.subject_id, expires_at=invitation.expires_at, invitation_token=token, account_upgrade=body.account_upgrade)
 
 
 @router.get("/invitations", response_model=list[InvitationOut])

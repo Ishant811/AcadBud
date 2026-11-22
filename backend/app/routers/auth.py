@@ -34,7 +34,7 @@ from app.schemas.auth import (
     UserOut,
 )
 from app.services.access_policy import current_registration_mode
-from app.services.auth_identity import IdentityLinkError, link_supabase_identity_to_existing_user
+from app.services.auth_identity import IdentityLinkError, UPGRADE_INVITATION_PREFIX, consume_upgrade_invitation, has_supabase_identity, link_supabase_identity_to_existing_user
 from app.services.rate_limiter import RateLimitRule, enforce_rate_limits, client_ip
 from app.services.turnstile import verify_turnstile
 from app.services.email_domain_policy import ensure_email_domain_allowed
@@ -58,6 +58,8 @@ def _require_legacy_auth() -> None:
 def register(body: RegisterIn, db: Session = Depends(get_db), request: Request = None):
     _require_legacy_auth()
     email = str(body.email).strip().lower()
+    if body.invitation_token and body.invitation_token.startswith(UPGRADE_INVITATION_PREFIX):
+        raise HTTPException(status_code=403, detail="Use the verified email signup flow to upgrade an existing account")
     enforce_rate_limits(db, request, action="legacy_register", rules=(
         RateLimitRule(scope="ip", limit=8, window_seconds=3600),
         RateLimitRule(scope="email", limit=4, window_seconds=3600, identity=email),
@@ -133,7 +135,9 @@ def login(body: LoginIn, db: Session = Depends(get_db), request: Request = None)
         RateLimitRule(scope="email_ip", limit=10, window_seconds=900, identity=f"{email}|{client_ip(request)}"),
     ))
     user = db.scalars(select(User).where(User.email == email).with_for_update().execution_options(populate_existing=True)).first()
-    if user is None or user.deactivated_at is not None or not user.password_hash or not verify_password(body.password, user.password_hash):
+    if (user is None or user.deactivated_at is not None or not user.password_hash
+            or has_supabase_identity(db, user.id)
+            or not verify_password(body.password, user.password_hash)):
         db.add(AuditEvent(action="auth.login_failed", resource_type="authentication",
             event_data={"method": "legacy", "result": "Invalid email or password"}))
         db.commit()
@@ -225,6 +229,8 @@ def bootstrap_supabase_identity(
                 invitation_token=invitation_token,
                 full_name=full_name,
             )
+        else:
+            consume_upgrade_invitation(db, user, invitation_token)
         register_provider_session(db, user, claims, request)
         # Backfill a display name from the provider only when an existing linked
         # account has none. Never overwrite a profile name the user already has.

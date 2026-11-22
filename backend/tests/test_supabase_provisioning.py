@@ -32,6 +32,8 @@ from app.models import (
     User,
 )
 from app.routers.auth import bootstrap_supabase_identity
+from app.routers.admin_scopes import create_invitation
+from app.schemas.onboarding import InvitationCreate
 from app.schemas.auth import SupabaseIdentityBootstrapIn
 
 
@@ -103,6 +105,58 @@ class SupabaseProvisioningTests(unittest.TestCase):
             self._bootstrap(token_email="different@example.com")
         self.assertEqual(error.exception.status_code, 401)
         self.assertIsNone(self.db.scalars(select(User).where(User.email == "student@example.com")).first())
+
+    def _upgrade_invitation(self):
+        target = User(email="legacy-upgrade@example.com", password_hash="previous-hash", full_name="Existing Name", role="cr", college_id=self.college.id)
+        self.db.add(target)
+        self.db.flush()
+        self.db.add(ClassMembership(user_id=target.id, cohort_id=self.cohort.id, role="cr", is_active=True))
+        self.db.commit()
+        invite = create_invitation(InvitationCreate(email=target.email, cohort_id=self.cohort.id, account_upgrade=True), self.admin, self.db)
+        return target, invite
+
+    def test_upgrade_retains_user_id_roles_profile_and_membership(self):
+        target, invite = self._upgrade_invitation()
+        original_id = target.id
+        with patch("app.services.auth_identity.verify_password", return_value=True) as proof:
+            result = self._bootstrap(email=target.email, invitation_token=invite.invitation_token, legacy_password="previous-password")
+        proof.assert_called_once_with("previous-password", "previous-hash")
+        self.assertEqual(result["id"], original_id)
+        self.db.refresh(target)
+        self.assertEqual((target.role, target.full_name, target.college_id), ("cr", "Existing Name", self.college.id))
+        memberships = list(self.db.scalars(select(ClassMembership).where(ClassMembership.user_id == original_id)))
+        self.assertEqual([(row.cohort_id, row.role) for row in memberships], [(self.cohort.id, "cr")])
+        self.assertIsNotNone(self.db.get(OnboardingInvitation, invite.id).used_at)
+        # Repeated provider bootstrap neither duplicates access nor reuses a grant.
+        self.assertEqual(self._bootstrap(email=target.email, invitation_token=invite.invitation_token)["id"], original_id)
+        self.assertEqual(len(list(self.db.scalars(select(AuthIdentity).where(AuthIdentity.user_id == original_id)))), 1)
+
+    def test_upgrade_email_and_invitation_do_not_replace_old_password_proof(self):
+        target, invite = self._upgrade_invitation()
+        for password in (None, "wrong-password"):
+            with patch("app.services.auth_identity.verify_password", return_value=False):
+                with self.assertRaises(HTTPException) as error:
+                    self._bootstrap(email=target.email, invitation_token=invite.invitation_token, legacy_password=password)
+            self.assertEqual(error.exception.status_code, 409)
+            self.assertIsNone(self.db.get(OnboardingInvitation, invite.id).used_at)
+            self.assertIsNone(self.db.scalar(select(AuthIdentity).where(AuthIdentity.user_id == target.id)))
+
+    def test_upgrade_cannot_create_a_new_profile_after_original_account_is_removed(self):
+        from app.routers.auth import register
+        from app.schemas.auth import RegisterIn
+        target, invite = self._upgrade_invitation()
+        email = target.email
+        self.db.query(ClassMembership).filter_by(user_id=target.id).delete()
+        self.db.delete(target)
+        self.db.commit()
+        with self.assertRaises(HTTPException) as error:
+            self._bootstrap(email=email, invitation_token=invite.invitation_token)
+        self.assertEqual(error.exception.status_code, 403)
+        with patch("app.routers.auth.config.AUTH_MODE", "hybrid"):
+            with self.assertRaises(HTTPException) as error:
+                register(RegisterIn(email=email, password="new-private-password", invitation_token=invite.invitation_token), self.db)
+        self.assertEqual(error.exception.status_code, 403)
+        self.assertIsNone(self.db.scalar(select(User).where(User.email == email)))
         self.assertEqual(len(list(self.db.scalars(select(AuthIdentity)))), 0)
 
     def test_invited_student_is_provisioned_with_existing_internal_id_model(self):

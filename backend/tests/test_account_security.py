@@ -16,7 +16,7 @@ from app.core import config
 from app.core.database import Base, get_db
 from app.core.security import create_access_token, hash_password, verify_password
 from app.main import app
-from app.models import AccountSecurityState, AuditEvent, AuthSession, User
+from app.models import AccountSecurityState, AuditEvent, AuthIdentity, AuthSession, User
 from app.services.auth_sessions import (
     provider_details, record_session, register_provider_session, require_session,
     revoke_sessions,
@@ -232,6 +232,49 @@ class AccountSecurityTests(unittest.TestCase):
         response = self.client.post("/auth/login", json={"email": self.user.email, "password": self.password})
         self.assertEqual(response.status_code, 200, response.text)
         self.assertEqual(self.overview(response.json()["access_token"]).status_code, 200)
+
+    def link_provider(self):
+        self.db.add(AuthIdentity(
+            user_id=self.user.id, provider="supabase", provider_subject=str(uuid4()),
+            email_at_link=self.user.email, email_verified_at=datetime.now(timezone.utc),
+        ))
+        self.db.commit()
+
+    def test_provider_link_blocks_old_password_login_in_legacy_and_hybrid_modes(self):
+        self.link_provider()
+        count_before = len(list(self.db.scalars(select(AuthSession))))
+        for mode in ("legacy", "hybrid"):
+            with self.subTest(mode=mode):
+                config.AUTH_MODE = mode
+                response = self.client.post("/auth/login", json={"email": self.user.email, "password": self.password})
+                self.assertEqual(response.status_code, 401, response.text)
+                self.assertEqual(response.json()["detail"], "Invalid email or password")
+        self.assertEqual(len(list(self.db.scalars(select(AuthSession)))), count_before)
+
+    def test_old_session_cannot_change_local_password_after_provider_linking(self):
+        self.link_provider()
+        config.AUTH_MODE = "hybrid"
+        response = self.overview()
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertFalse(response.json()["local_password_available"])
+        self.assertTrue(response.json()["email_verified"])
+        previous_hash = self.user.password_hash
+        response = self.client.post("/me/security/password", headers=self.headers(), json={
+            "current_password": self.password, "new_password": "different-private-password",
+        })
+        self.assertEqual(response.status_code, 409, response.text)
+        self.db.refresh(self.user)
+        self.assertEqual(self.user.password_hash, previous_hash)
+
+    def test_revoked_linked_account_cannot_get_a_new_session_with_old_password(self):
+        self.link_provider()
+        config.AUTH_MODE = "hybrid"
+        response = self.client.post("/me/security/sessions/revoke", json={"scope": "all"}, headers=self.headers())
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(self.overview().status_code, 401)
+        response = self.client.post("/auth/login", json={"email": self.user.email, "password": self.password})
+        self.assertEqual(response.status_code, 401, response.text)
+        self.assertIsNone(self.db.get(AuthSession, self.unrelated.id).revoked_at)
 
 
 if __name__ == "__main__":

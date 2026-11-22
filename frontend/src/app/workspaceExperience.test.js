@@ -436,7 +436,7 @@ test("dashboard paper-signal lookup caps fan-out to the intended subject sample"
 
 test("platform admin authoring controls pause when required reference catalogues are unavailable", () => {
   const admin = readPlatformAdminFeature();
-  assert.match(admin, /inviteRole === "faculty" && resourceErrors\.subjects/);
+  assert.match(admin, /inviteRole === "faculty" &&\s+resourceErrors\.subjects/);
   assert.match(admin, /resourceErrors\.cohorts \|\| resourceErrors\.colleges \|\| resourceErrors\.subjects/);
   assert.match(admin, /!subjects\.length/);
 });
@@ -481,7 +481,7 @@ test("question authoring form uses full-width section layout and responsive five
 test("invitation and author rows do not reserve a missing avatar column", () => {
   const admin = readPlatformAdminFeature();
 
-  assert.match(admin, /fresh-admin-record fresh-admin-record-compact" key=\{item\.id\}/);
+  assert.match(admin, /fresh-admin-record fresh-admin-record-compact"\s+key=\{item\.id\}/);
   assert.match(admin, /fresh-admin-record fresh-admin-record-compact" key=\{item\.user_id\}/);
 
 });
