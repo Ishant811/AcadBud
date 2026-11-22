@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import sys
 import types
@@ -17,6 +18,7 @@ from app.routers.admin_scopes import create_invitation, revoke_invitation
 from app.routers.auth import register
 from app.schemas.onboarding import InvitationCreate
 from app.schemas.auth import RegisterIn
+from app.services.invitation_email import InvitationDelivery
 
 
 class OnboardingInvitationTests(unittest.TestCase):
@@ -48,6 +50,32 @@ class OnboardingInvitationTests(unittest.TestCase):
             create_invitation(InvitationCreate(email=self.admin.email, cohort_id=self.cohort.id), self.admin, self.db)
         self.assertEqual(error.exception.status_code, 409)
         self.assertEqual(len(list(self.db.scalars(select(OnboardingInvitation)))), 0)
+
+    def test_email_attempt_follows_commit_and_failure_preserves_manual_invitation(self):
+        events = []
+        original_commit = self.db.commit
+        def committed():
+            original_commit()
+            events.append("commit")
+        def send(invitation, token):
+            self.assertEqual(events, ["commit"])
+            self.assertEqual(invitation.token_hash, hashlib.sha256(token.encode()).hexdigest())
+            return InvitationDelivery("unconfirmed", "Copy the token to share manually.")
+        with patch.object(self.db, "commit", side_effect=committed), patch("app.routers.admin_scopes.deliver_invitation_email", side_effect=send) as email:
+            result = create_invitation(InvitationCreate(email="mail-failure@example.com", cohort_id=self.cohort.id), self.admin, self.db)
+        email.assert_called_once()
+        self.assertEqual(result.delivery_status, "unconfirmed")
+        self.assertTrue(result.invitation_token)
+        self.assertIsNotNone(self.db.get(OnboardingInvitation, result.id))
+
+    def test_failed_invitation_commit_never_sends_an_email(self):
+        from sqlalchemy.exc import IntegrityError
+        with patch.object(self.db, "commit", side_effect=IntegrityError("fixture", {}, Exception("fixture"))), patch("app.routers.admin_scopes.deliver_invitation_email") as email:
+            with self.assertRaises(HTTPException) as error:
+                create_invitation(InvitationCreate(email="not-committed@example.com", cohort_id=self.cohort.id), self.admin, self.db)
+        self.assertEqual(error.exception.status_code, 409)
+        email.assert_not_called()
+        self.assertIsNone(self.db.scalar(select(OnboardingInvitation).where(OnboardingInvitation.email == "not-committed@example.com")))
 
     def test_admin_can_issue_upgrade_under_approval_policy_without_changing_access(self):
         self.db.add(AppSetting(key="registration_mode", value="approval_required"))

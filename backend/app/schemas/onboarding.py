@@ -32,6 +32,7 @@ class InvitationCreated(BaseModel):
     invitation_token: str
     account_upgrade: bool = False
     delivery_note: str = 'Copy this token into your invitation message. It is shown only once; email delivery is not configured.'
+    delivery_status: Literal['disabled', 'accepted', 'unconfirmed', 'skipped'] = 'disabled'
 
 
 class InvitationOut(BaseModel):

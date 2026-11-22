@@ -237,9 +237,25 @@ still requires its previous AcadBud password. Never claim an existing account
 solely on proof of email ownership.
 
 These SMTP settings cover Supabase account emails. AcadBud's class invitation
-tokens are separate from Supabase's **Invite user** template. Automatic class
-invitation and application notification delivery require backend integration;
-SMTP setup alone does not send those messages.
+tokens are separate from Supabase's **Invite user** template. Application
+notification emails are deferred; existing in-app notifications are unchanged.
+
+Automatic application invitation delivery is separately opt-in with backend
+`INVITATION_EMAIL_ENABLED=true` and `BREVO_API_KEY` (a Brevo **API key**, not an SMTP
+key). Configure the verified sender with `EMAIL_FROM_ADDRESS`, `EMAIL_FROM_NAME`
+and the public HTTPS frontend origin in `EMAIL_SITE_URL`. Defaults use
+`noreply@notify.acadbud.in`, `AcadBud` and `https://acadbud.in`. These settings are
+backend-only. Never put the API key in Vite, Git or terminal output.
+
+Direct invitation creation and approved beta requests send only after the
+invitation commits. The API makes one five-second-timeout transport attempt and
+uses a stable provider idempotency key for that issuance. `delivery_status` is
+`disabled`, `accepted`, `unconfirmed` or `skipped`; `accepted` confirms provider
+acceptance, not inbox arrival. The admin sees a delivery note and still receives
+the one-time raw token for manual sharing. Provider errors do not undo the saved
+invitation, expose provider details or trigger automatic retries. Tokens remain
+hashed in the database and are never placed in email URLs, audit logs or delivery
+records. No queue, migration or historical invitation backfill is introduced.
 
 For an existing account, a platform admin can select **Upgrade existing account
 sign-in** in the invitation form (API: `account_upgrade=true`). This is also

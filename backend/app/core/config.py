@@ -177,3 +177,21 @@ PDF_OCR_ENABLED = os.getenv("PDF_OCR_ENABLED", "false").strip().lower() in {"1",
 PDF_EXTRACTION_TIMEOUT_SECONDS = max(5, min(600, int(os.getenv("PDF_EXTRACTION_TIMEOUT_SECONDS", "180"))))
 PDF_WORKER_BATCH_SIZE = max(1, min(100, int(os.getenv("PDF_WORKER_BATCH_SIZE", "20"))))
 PDF_WORKER_LEASE_SECONDS = max(PDF_EXTRACTION_TIMEOUT_SECONDS + 120, int(os.getenv("PDF_WORKER_LEASE_SECONDS", "900")))
+
+# Application invitations use Brevo's API; Supabase account emails use its SMTP settings.
+INVITATION_EMAIL_ENABLED = os.getenv("INVITATION_EMAIL_ENABLED", "false").strip().lower() in {"1", "true", "yes", "on"}
+BREVO_API_KEY = os.getenv("BREVO_API_KEY", "").strip()
+EMAIL_FROM_ADDRESS = os.getenv("EMAIL_FROM_ADDRESS", "noreply@notify.acadbud.in").strip()
+EMAIL_FROM_NAME = " ".join(os.getenv("EMAIL_FROM_NAME", "AcadBud").split())
+EMAIL_SITE_URL = os.getenv("EMAIL_SITE_URL", "https://acadbud.in").strip().rstrip("/")
+if INVITATION_EMAIL_ENABLED:
+    if not BREVO_API_KEY:
+        raise RuntimeError("INVITATION_EMAIL_ENABLED requires BREVO_API_KEY.")
+    from pydantic import EmailStr, TypeAdapter
+    try:
+        TypeAdapter(EmailStr).validate_python(EMAIL_FROM_ADDRESS)
+    except ValueError:
+        raise RuntimeError("EMAIL_FROM_ADDRESS must be a valid sender email address.") from None
+    if not EMAIL_FROM_NAME or len(EMAIL_FROM_NAME) > 80:
+        raise RuntimeError("EMAIL_FROM_NAME must contain 1 to 80 characters.")
+    validate_provider_url(EMAIL_SITE_URL, "EMAIL_SITE_URL", origin_only=True)

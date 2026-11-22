@@ -25,6 +25,7 @@ from app.routers.beta import (
 from app.schemas.auth import RegisterIn
 from app.schemas.beta import BetaAccessDecisionIn, BetaAccessRequestIn, RegistrationPolicyIn
 from app.schemas.onboarding import InvitationCreate
+from app.services.invitation_email import InvitationDelivery
 
 
 class BetaAccessTests(unittest.TestCase):
@@ -105,6 +106,34 @@ class BetaAccessTests(unittest.TestCase):
         self.assertEqual(first["status"], second["status"])
         rows = list(self.db.scalars(select(BetaAccessRequest).where(BetaAccessRequest.email == "student@example.com")))
         self.assertEqual(len(rows), 1)
+
+    def test_approval_commits_before_email_and_preserves_token_on_delivery_failure(self):
+        create_beta_access_request(BetaAccessRequestIn(full_name="Mail Student", email="mail@example.com", cohort_id=self.cohort.id), self.db)
+        request = self.db.scalar(select(BetaAccessRequest).where(BetaAccessRequest.email == "mail@example.com"))
+        events = []
+        original_commit = self.db.commit
+        def committed():
+            original_commit()
+            events.append("commit")
+        def send(invitation, token):
+            self.assertEqual(events, ["commit"])
+            self.assertEqual(request.status, "approved")
+            self.assertEqual(invitation.token_hash, hashlib.sha256(token.encode()).hexdigest())
+            return InvitationDelivery("unconfirmed", "Copy the token to share manually.")
+        with patch.object(self.db, "commit", side_effect=committed), patch("app.services.invitation_email.deliver_invitation_email", side_effect=send) as email:
+            result = decide_beta_access_request(request.id, BetaAccessDecisionIn(decision="approved"), self.admin, self.db)
+        email.assert_called_once()
+        self.assertEqual(result["delivery_status"], "unconfirmed")
+        self.assertTrue(result["invitation_token"])
+        self.assertIsNotNone(self.db.get(OnboardingInvitation, result["invitation_id"]))
+
+    def test_rejected_request_never_sends_email(self):
+        create_beta_access_request(BetaAccessRequestIn(full_name="Review Student", email="review@example.com", cohort_id=self.cohort.id), self.db)
+        request = self.db.scalar(select(BetaAccessRequest).where(BetaAccessRequest.email == "review@example.com"))
+        with patch("app.services.invitation_email.deliver_invitation_email") as email:
+            result = decide_beta_access_request(request.id, BetaAccessDecisionIn(decision="rejected"), self.admin, self.db)
+        email.assert_not_called()
+        self.assertNotIn("invitation_token", result)
 
 
 if __name__ == "__main__":

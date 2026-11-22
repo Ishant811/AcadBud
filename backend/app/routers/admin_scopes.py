@@ -22,6 +22,7 @@ from app.schemas.onboarding import InvitationCreate, InvitationCreated, Invitati
 from app.services.authorization import can_administer_college, is_platform_admin
 from app.services.access_policy import current_registration_mode
 from app.services.auth_identity import UPGRADE_INVITATION_PREFIX, has_supabase_identity
+from app.services.invitation_email import deliver_invitation_email
 
 router = APIRouter(prefix="/admin", tags=["College administration"])
 
@@ -420,7 +421,8 @@ def create_invitation(body: InvitationCreate, user: User = Depends(get_current_u
     except IntegrityError as exc:
         db.rollback()
         raise HTTPException(status_code=409, detail="Could not create invitation") from exc
-    return InvitationCreated(id=invitation.id, email=invitation.email, role=invitation.role, cohort_id=invitation.cohort_id, subject_id=invitation.subject_id, expires_at=invitation.expires_at, invitation_token=token, account_upgrade=body.account_upgrade)
+    delivery = deliver_invitation_email(invitation, token)
+    return InvitationCreated(id=invitation.id, email=invitation.email, role=invitation.role, cohort_id=invitation.cohort_id, subject_id=invitation.subject_id, expires_at=invitation.expires_at, invitation_token=token, account_upgrade=body.account_upgrade, delivery_status=delivery.status, delivery_note=delivery.note)
 
 
 @router.get("/invitations", response_model=list[InvitationOut])

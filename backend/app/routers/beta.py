@@ -171,10 +171,14 @@ def decide_beta_access_request(
         raise HTTPException(status_code=409, detail="Could not save this beta access decision") from exc
     response = {"id": request.id, "status": request.status, "invitation_id": invitation.id if invitation else None}
     if token:
+        from app.services.invitation_email import deliver_invitation_email
+        delivery = deliver_invitation_email(invitation, token)
         # Raw bearer token is shown only in this response. The database stores its hash.
         response["invitation_token"] = token
         response["email"] = request.email
         response["expires_at"] = invitation.expires_at
+        response["delivery_status"] = delivery.status
+        response["delivery_note"] = delivery.note
     return response
 
 
