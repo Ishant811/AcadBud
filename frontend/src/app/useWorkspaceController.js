@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
 import { createApiClient } from "../lib/api/client.js";
-import { FRONTEND_AUTH_MODE } from "../lib/auth/config.js";
+import { SUPABASE_AUTH_URL } from "../lib/auth/config.js";
+import { isSupabaseSessionToken } from "../lib/auth/transition.js";
 import { supabaseAuth } from "../lib/auth/supabaseAuthInstance.js";
 import { createAccountApi } from "../lib/api/account.js";
 import { createAdminApi } from "../lib/api/admin.js";
@@ -163,7 +164,7 @@ export function useWorkspaceController() {
         // Only attach provider credentials once the workspace has been linked
         // to an AcadBud user. The explicit bootstrap call supplies its token in
         // the request headers before that point.
-        getToken: FRONTEND_AUTH_MODE === "supabase" && token
+        getToken: isSupabaseSessionToken(token, SUPABASE_AUTH_URL)
           ? () => supabaseAuth.getAccessToken()
           : undefined,
         onUnauthorized: () => {
@@ -171,7 +172,7 @@ export function useWorkspaceController() {
           // Storage can be blocked in privacy-restricted contexts. Clear the
           // in-memory identity regardless; persistence must not block logout.
           removeSessionValue("acadbud_token");
-          if (FRONTEND_AUTH_MODE === "supabase") supabaseAuth.clearSession();
+          if (isSupabaseSessionToken(token, SUPABASE_AUTH_URL)) supabaseAuth.clearSession();
           setToken("");
           setUser(null);
           setContext(null);
@@ -421,7 +422,7 @@ export function useWorkspaceController() {
       try { await accountApi.signOut(); remoteConfirmed = true; }
       catch { /* Clear local credentials even when the service is unreachable. */ }
     }
-    if (FRONTEND_AUTH_MODE === "supabase") {
+    if (isSupabaseSessionToken(token, SUPABASE_AUTH_URL)) {
       try { await supabaseAuth.signOut({ scope: "local" }); }
       catch { supabaseAuth.clearSession(); }
     }
@@ -430,13 +431,23 @@ export function useWorkspaceController() {
     resetUserData();
     setPage("home");
     setNotice(remoteConfirmed ? "You are signed out." : "Signed out on this device. Server revocation could not be confirmed; a saved copy of this session may remain usable until it expires.");
-  }, [accountApi, resetUserData, setPage, setToken, setNotice]);
+  }, [accountApi, resetUserData, setPage, setToken, setNotice, token]);
 
   const replaceAccessToken = useCallback((nextToken) => {
     if (typeof nextToken !== "string" || !nextToken) throw new Error("The service did not return a replacement session.");
     writeSessionValue("acadbud_token", nextToken);
     setToken(nextToken);
   }, [setToken]);
+
+  const signInExistingAccount = useCallback(async ({ email, password }) => {
+    const result = await authApi.submit("login", { email, password });
+    if (typeof result?.access_token !== "string" || !result.access_token) throw new Error("Sign-in did not return a valid session. Please try again.");
+    const savedForRestore = writeSessionValue("acadbud_token", result.access_token);
+    setToken(result.access_token);
+    setNotice(savedForRestore
+      ? "Signed in. Use your upgrade invitation to enable verified email sign-in."
+      : "Signed in on this tab. Browser storage prevented session restoration.");
+  }, [authApi, setToken, setNotice]);
 
   const completeSupabaseAuth = useCallback(async ({ session, legacyPassword, invitationToken }) => {
     setBusy(true);
@@ -572,6 +583,7 @@ export function useWorkspaceController() {
     askAI,
     authSubmit,
     completeSupabaseAuth,
+    signInExistingAccount,
     bookmarks,
     bookmarksLoading,
     bookmarksError,

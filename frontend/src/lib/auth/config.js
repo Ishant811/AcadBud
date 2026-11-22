@@ -18,6 +18,8 @@ export const SUPABASE_AUTH_CONFIGURED = Boolean(
   SUPABASE_AUTH_URL && SUPABASE_AUTH_PUBLISHABLE_KEY,
 );
 export const AUTH_REDIRECT_URL = String(env.VITE_AUTH_REDIRECT_URL || "").trim();
+// Enable only while the backend is hybrid and existing users are upgrading.
+export const LEGACY_SIGN_IN_ENABLED = String(env.VITE_LEGACY_SIGN_IN_ENABLED || "false").trim().toLowerCase() === "true";
 
 export function getAuthRedirectUrl() {
   if (AUTH_REDIRECT_URL) return AUTH_REDIRECT_URL;

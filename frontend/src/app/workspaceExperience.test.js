@@ -26,7 +26,7 @@ test("the verified Supabase auth flow uses a fresh native form presentation", ()
   assert.match(auth, /<SupabaseEmailAuthPanel/);
   assert.doesNotMatch(auth, /@\/features\/fresh\//);
   assert.match(provider, /export default function SupabaseEmailAuthPanel/);
-  for (const behavior of ["signInWithPassword", "signUp", "verifyOtp", "requestPasswordRecovery", "completePasswordRecovery", "submitInvitationToken", "submitLegacyLink"]) {
+  for (const behavior of ["signInDuringUpgrade", "signUp", "verifyOtp", "requestPasswordRecovery", "completePasswordRecovery", "submitInvitationToken", "submitLegacyLink"]) {
     assert.ok(provider.includes(behavior), `verified auth flow missing ${behavior}`);
   }
   assert.match(read("lib/auth/passwordRecovery.js"), /auth\.updatePassword/);

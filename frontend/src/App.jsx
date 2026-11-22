@@ -61,6 +61,7 @@ function AcadBudApplication() {
         authMode={FRONTEND_AUTH_MODE}
         supabaseAuthConfigured={SUPABASE_AUTH_CONFIGURED}
         onProviderAuthenticated={workspace.completeSupabaseAuth}
+        onLegacySignIn={workspace.signInExistingAccount}
       />
     );
   if (workspace.preferencesLoading)

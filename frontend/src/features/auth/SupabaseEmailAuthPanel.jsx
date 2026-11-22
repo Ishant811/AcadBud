@@ -1,4 +1,6 @@
 import { completePasswordRecovery } from "@/lib/auth/passwordRecovery.js";
+import { signInDuringUpgrade } from "@/lib/auth/transition.js";
+import { LEGACY_SIGN_IN_ENABLED } from "@/lib/auth/config.js";
 import { createApiClient } from "@/lib/api/client.js";
 import { createAuthApi } from "@/lib/api/auth.js";
 import { createAccountApi } from "@/lib/api/account.js";
@@ -62,6 +64,7 @@ export default function SupabaseEmailAuthPanel({
   onBack,
   onRequestAccess,
   onProviderAuthenticated,
+  onLegacySignIn,
   authConfigured = SUPABASE_AUTH_CONFIGURED,
 }) {
   const [view, setView] = useState(initialMode);
@@ -155,9 +158,13 @@ export default function SupabaseEmailAuthPanel({
     setError("");
     setSuccess("");
     try {
-      const session = await supabaseAuth.signInWithPassword({ email, password, captchaToken: captchaToken || undefined });
+      const result = await signInDuringUpgrade({
+        auth: supabaseAuth, legacySignIn: onLegacySignIn,
+        allowLegacy: LEGACY_SIGN_IN_ENABLED, email, password,
+        captchaToken: captchaToken || undefined,
+      });
       setCaptchaToken("");
-      await finishProviderAuthentication(session, password);
+      if (result.provider === "supabase") await finishProviderAuthentication(result.session, password);
       setPassword("");
     } catch (authError) {
       setError(authErrorMessage(authError));

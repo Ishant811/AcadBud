@@ -252,6 +252,16 @@ cannot create new application profiles through either authentication path. Their
 redemption is recorded after successful account linking. The existing signup
 hook supports these invitations without a schema or hook-function change.
 
+During a controlled transition, use backend `AUTH_MODE=hybrid`, frontend
+`VITE_AUTH_MODE=supabase` and `VITE_LEGACY_SIGN_IN_ENABLED=true`. The sign-in form
+tries provider authentication first. Only explicit invalid-credentials or
+email-not-confirmed responses can attempt the existing password endpoint; that
+endpoint rejects every already-linked account. Provider CAPTCHA errors, rate
+limits and outages never select the bridge. Existing legacy sessions retain their
+own tokens; only tokens with this project's provider issuer use provider refresh.
+The frontend issuer check controls refresh routing, never server authorization.
+The bridge defaults off. Disable it before the final Supabase-only backend cutover.
+
 References: [Supabase SMTP](https://supabase.com/docs/guides/auth/auth-smtp),
 [email templates](https://supabase.com/docs/guides/auth/auth-email-templates),
 [redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls), and
