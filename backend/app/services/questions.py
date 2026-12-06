@@ -11,7 +11,7 @@ from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import UPLOAD_DIR
-from app.models import AuditEvent, Question, Topic, Unit, User
+from app.models import AuditEvent, ExamPaperEntry, Question, Topic, Unit, User
 from app.services.images import delete_image_if_unused, image_exists
 from app.schemas.question import validate_structured_fields
 
@@ -43,14 +43,17 @@ QUESTION_IDENTITY_FIELDS = (
 )
 
 
-def _find_duplicate(db: Session, values: dict, exclude_id: int | None = None) -> Question | None:
+def _find_duplicate(db: Session, values: dict, exclude_id: int | None = None, source_paper_id: int | None = None) -> Question | None:
     query = select(Question).filter_by(**{field: values[field] for field in QUESTION_IDENTITY_FIELDS})
     if exclude_id is not None:
         query = query.where(Question.id != exclude_id)
+    if source_paper_id is not None:
+        managed = select(ExamPaperEntry.id).where(ExamPaperEntry.question_id == Question.id)
+        query = query.where(or_(~managed.exists(), managed.where(ExamPaperEntry.paper_id == source_paper_id).exists()))
     return db.scalars(query).first()
 
 
-def _validated(db: Session, values: dict, upload_dir: Path | None, exclude_id: int | None = None) -> dict:
+def _validated(db: Session, values: dict, upload_dir: Path | None, exclude_id: int | None = None, *, source_paper_id: int | None = None) -> dict:
     """Check a full set of question values. Returns them cleaned."""
     if db.get(Topic, values["topic_id"]) is None:
         raise QuestionError(404, "Topic not found")
@@ -75,7 +78,7 @@ def _validated(db: Session, values: dict, upload_dir: Path | None, exclude_id: i
         )
     except ValueError as exc:
         raise QuestionError(422, str(exc)) from exc
-    if _find_duplicate(db, values, exclude_id) is not None:
+    if _find_duplicate(db, values, exclude_id, source_paper_id) is not None:
         raise QuestionError(
             409,
             "This question already exists (same topic, year, exam type, number and category)",
@@ -90,8 +93,9 @@ def create_question(
     created_by_user_id: int | None = None,
     *,
     commit: bool = True,
+    source_paper_id: int | None = None,
 ) -> Question:
-    values = _validated(db, {"image": None, "college": None, **data}, upload_dir)
+    values = _validated(db, {"image": None, "college": None, **data}, upload_dir, source_paper_id=source_paper_id)
     values["created_by_user_id"] = created_by_user_id
     question = Question(**values)
     db.add(question)
@@ -121,6 +125,7 @@ def create_question(
 def update_question(
     db: Session, question: Question, changes: dict, upload_dir: Path | None = None,
     updated_by_user_id: int | None = None,
+    *, commit: bool = True, source_paper_id: int | None = None,
 ) -> Question:
     """Apply a partial update. Fields that can never be empty ignore a null."""
     can_be_cleared = ("image", "college", "options", "answer_text", "solution_text", "matrix_data", "content_blocks")
@@ -147,7 +152,11 @@ def update_question(
         "content_blocks": question.content_blocks,
     }
     old_image = question.image
-    values = _validated(db, {**current, **changes}, upload_dir, exclude_id=question.id)
+    provenance = {"exam_year", "exam_type", "question_no", "paper_code", "marks", "category", "college"}
+    if source_paper_id is None and any(k in changes and changes[k] != current[k] for k in provenance):
+        if db.scalar(select(ExamPaperEntry.id).where(ExamPaperEntry.question_id == question.id).limit(1)):
+            raise QuestionError(409, "Edit printed paper details in the source paper's CSV working copy.")
+    values = _validated(db, {**current, **changes}, upload_dir, exclude_id=question.id, source_paper_id=source_paper_id)
     answer_invalidators = {"question_text", "topic_id", "question_type", "options", "answer_text"}
     solution_invalidators = {"question_text", "topic_id", "solution_text"}
     frequency_invalidators = {"question_text", "topic_id", "category", "exam_year", "exam_type", "paper_code"}
@@ -168,9 +177,10 @@ def update_question(
         resource_id=str(question.id),
         event_data={"fields": sorted(changes), "topic_id": question.topic_id, "category": question.category},
     ))
-    db.commit()
-    db.refresh(question)
-    if old_image != question.image:
+    if commit:
+        db.commit()
+        db.refresh(question)
+    if commit and old_image != question.image:
         delete_image_if_unused(db, old_image, upload_dir)
     return question
 
@@ -180,6 +190,8 @@ def delete_question(
     deleted_by_user_id: int | None = None,
 ) -> None:
     image = question.image
+    if db.scalar(select(ExamPaperEntry.id).where(ExamPaperEntry.question_id == question.id).limit(1)):
+        raise QuestionError(409, "This question belongs to a published paper.")
     actor = db.get(User, deleted_by_user_id) if deleted_by_user_id is not None else None
     db.add(AuditEvent(
         actor_user_id=deleted_by_user_id,

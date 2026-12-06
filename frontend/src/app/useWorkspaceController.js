@@ -324,6 +324,7 @@ export function useWorkspaceController() {
     : String(cohortOptions[0]?.cohort_id || "");
 
   const studyWorkspace = useStudyWorkspace({
+    topicPractice: new URLSearchParams(location.search).get("view") === "topic-practice",
     token,
     user,
     page,

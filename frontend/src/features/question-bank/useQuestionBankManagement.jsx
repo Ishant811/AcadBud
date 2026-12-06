@@ -18,13 +18,14 @@ const [questions, setQuestions] = useState([]);
 const [search, setSearch] = useState("");
 const [debouncedSearch, setDebouncedSearch] = useState("");
 const debouncedSearchRef = useRef("");
-const searchEffectReady = useRef(false);
 const questionRequestRef = useRef(0);
 const [topicSearch, setTopicSearch] = useState("");
 const [topicPickerOpen, setTopicPickerOpen] = useState(false);
 const [activeTopicIndex, setActiveTopicIndex] = useState(0);
 const [selectedSubject, setSelectedSubject] = useState("all");
-const [studioSection, setStudioSection] = useState("library");
+const [studioSection, setStudioSection] = useState("papers");
+const [cursor, setCursor] = useState({scope:"",offset:0});
+const [more, setMore] = useState(false);
 const [showEditor, setShowEditor] = useState(false);
 const [editingId, setEditingId] = useState(null);
 const editorRef = useRef(null);
@@ -45,6 +46,8 @@ const [noticePersistent, setNoticePersistent] = useState(false);
 function setNotice(message, persistent = false) { setNoticePersistent(persistent); if (message && !persistent && workspace.setNotice) { setNoticeState(""); workspace.setNotice(message); } else setNoticeState(message); }
 const [frequencyVerifyOnly, setFrequencyVerifyOnly] = useState(false);
 const [qualityFilter, setQualityFilter] = useState("all");
+const libraryScope = JSON.stringify([selectedSubject, debouncedSearch, frequencyVerifyOnly]);
+const libraryOffset = cursor.scope === libraryScope ? cursor.offset : 0;
 const topicRequestRef = useRef(0);
 const loadTopics = useCallback(async () => {
     const requestId = ++topicRequestRef.current;
@@ -95,12 +98,31 @@ useEffect(() => {
 useEffect(() => { debouncedSearchRef.current = debouncedSearch; }, [debouncedSearch]);
 const loadQuestions = useCallback(async (query = "") => {
     const requestId = ++questionRequestRef.current;
+    if (!["library", "quality"].includes(studioSection)) {
+      setLoading(false);
+      return [];
+    }
     setLoading(true);
     setQuestionLoadError("");
     try {
       const params = new URLSearchParams({ limit: "100" });
       if (query.trim()) params.set("search", query.trim());
-      const list = await questionBankApi.listQuestions(params);
+      if (selectedSubject !== "all") params.set("subject_id", selectedSubject);
+      if (frequencyVerifyOnly) params.set("category", "pyq");
+      const list = [];
+      const qualityReview = studioSection === "quality";
+      if (!qualityReview) params.set("limit", "101");
+      for (let offset = qualityReview ? 0 : libraryOffset; requestId === questionRequestRef.current; offset += 100) {
+        params.set("offset", String(offset));
+        const page = await questionBankApi.listQuestions(params);
+        if (!qualityReview) {
+          if (requestId === questionRequestRef.current) setMore(page.length > 100);
+          list.push(...page.slice(0,100));
+          break;
+        }
+        list.push(...page);
+        if (page.length < 100) break;
+      }
       if (requestId === questionRequestRef.current) setQuestions(list || []);
       return list || [];
     } catch (e) {
@@ -109,12 +131,12 @@ const loadQuestions = useCallback(async (query = "") => {
     } finally {
       if (requestId === questionRequestRef.current) setLoading(false);
     }
-  }, [questionBankApi]);
+  }, [questionBankApi, selectedSubject, frequencyVerifyOnly, studioSection, libraryOffset]);
 const reload = useCallback(async (query = debouncedSearchRef.current) => {
     setError("");
     await Promise.allSettled([loadTopics(), loadQuestions(query)]);
   }, [loadQuestions, loadTopics]);
-useEffect(() => { void reload(""); }, [reload]);
+useEffect(() => { void loadTopics().catch(() => {}); }, [loadTopics]);
 useEffect(() => {
     if (!showEditor || !editorRef.current) return undefined;
     const editor = editorRef.current;
@@ -127,10 +149,6 @@ useEffect(() => {
     return () => window.clearTimeout(focusTimer);
   }, [showEditor, editingId]);
 useEffect(() => {
-    if (!searchEffectReady.current) {
-      searchEffectReady.current = true;
-      return;
-    }
     void loadQuestions(debouncedSearch).catch(() => {});
   }, [debouncedSearch, loadQuestions]);
 const topicMap = useMemo(() => new Map(topics.map((t) => [String(t.id), t])), [topics]);
@@ -254,6 +272,7 @@ async function mutate(action, message) {
   }
 function setOption(i, key, value) { setOptions((rows) => rows.map((row, index) => index === i ? { ...row, [key]: value } : row)); }
 return {
+  libraryOffset, more, changePage: (offset) => setCursor({scope:libraryScope,offset}),
   subjects,
   isAdmin,
   topics,

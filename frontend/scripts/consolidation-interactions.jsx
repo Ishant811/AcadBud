@@ -66,13 +66,51 @@ export async function checkConsolidationInteractions({ root, dom, client }) {
 
   const topic = { id: 11, name: "Topic fixture", code: "T1" };
   const subject = { id: 1, name: "Subject fixture", units: [{ id: 2, number: 1, title: "Unit fixture", topics: [topic] }] };
+  const sample = { id: 21, topic_id: 11, question_no: "2(a)", marks: 7, exam_year: 2025, question_text: "Route question fixture", answer_text: "Protected fixture answer", correct_option_keys: ["B"] };
   await route("/papers/1/11", {
     page: "papers", subjects: [subject], topicRows: [topic], paperCategory: "pyq", workspaceApi: { practiceAttempts: { list: async () => ({ items: [] }) } }, selectedSubjectId: "1", selectedTopicId: "11", syllabus: subject,
-    questions: [{ id: 21, topic_id: 11, question_text: "Route question fixture", answer_text: "Protected fixture answer", correct_option_keys: ["B"] }],
+    questionBankApi: { browse: async () => ({items:[sample],total:1}), publishedPapers: async () => [{id:9,title:"Physics final",mapped:1,reviewed:2}] },
     bookmarks: [], practiceHistory: [], toggleBookmark: noop, loadAnswer: noop,
-  }, '[data-workspace="question-lab"]');
+  }, '.qb-reader');
   assert.match(document.body.textContent, /Route question fixture/);
   assert.doesNotMatch(document.body.textContent, /Protected fixture answer/);
+  await click("Practise these questions");
+  assert.match(document.body.textContent, /Question 1 of 1/);
+  await click("Back to results");
+  await click("By paper");
+  await act(async () => new Promise((resolve) => setTimeout(resolve, 30)));
+  assert.match(document.body.textContent, /Physics final/);
+
+  const paper = {id:9, title:"Physics final", issuer:"Fixture University", paper_code:"P9", session:"2026", revision:0, rows:[]};
+  const reviewed = {...paper, revision:1, fingerprint:"reviewed-fixture", rows:[
+    {row:2,reference:"2(a)",text:"Find the wavelength.",status:"ready"},
+    {row:3,reference:"2(b)",text:"Explain the observation.",status:"error",error:"Unknown topic code"},
+  ]};
+  let publication;
+  await route("/question-bank", {
+    page:"question-bank", context:{can_manage_question_bank:true},
+    questionBankApi:{
+      listSubjects: async () => [], studioPapers:async () => [paper], paperDraft:async () => paper,
+      stagePaper:async (id, revision, file) => {
+        assert.deepEqual([id, revision, file.name], [9,0,"physics.csv"]);
+        return reviewed;
+      },
+      publishPaper:async (id, body) => {
+        assert.equal(id,9);
+        publication=body;
+        return {...reviewed,revision:2,rows:[{...reviewed.rows[0],status:"unchanged"},reviewed.rows[1]]};
+      },
+    },
+  }, ".qb-paper-list button");
+  await act(async () => document.querySelector(".qb-paper-list button").click());
+  const upload = document.querySelector(".qb-upload input");
+  Object.defineProperty(upload,"files",{value:[new dom.window.File(["source"],"physics.csv")]});
+  await act(async () => upload.dispatchEvent(new dom.window.Event("change",{bubbles:true})));
+  assert.match(document.body.textContent,/Unknown topic code/);
+  await click("Select eligible parts");
+  await click("Publish 1 reviewed part");
+  assert.deepEqual(publication,{revision:1,fingerprint:"reviewed-fixture",rows:[2]});
+  assert.match(document.body.textContent,/Already recorded/);
 
   const universities = [{ id: 1, name: "Existing university", slug: "existing", country: "India" }];
   const writes = [];

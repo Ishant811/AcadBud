@@ -1,3 +1,4 @@
+import QuestionFigure from "./QuestionFigure.jsx";
 import { percent } from "@/lib/coursePresentation.js";
 
 import { Action, Eyebrow, ProgressLine, Tag } from "@/components/workspace/WorkspacePageUI.jsx";
@@ -53,6 +54,9 @@ return <section className="fresh-practice-mode" aria-label="Focused question pra
                     {practiceQuestion && <article className="fresh-practice-card" key={`practice-${practiceQuestion.id}`}>
                       <div className="fresh-practice-question-meta"><span className="fresh-question-entry-index">{String(safePracticeIndex + 1).padStart(2, "0")}<span>Q{practiceQuestion.question_no || safePracticeIndex + 1}</span></span><div className="fresh-question-meta-line"><Tag>{practiceQuestion.exam_year || "Year n/a"}</Tag><span>{String(practiceQuestion.exam_type || "Paper").replaceAll("-", " ")}</span>{practiceQuestion.paper_code && <span>{practiceQuestion.paper_code}</span>}<span>{practiceQuestion.marks ?? "—"} marks</span></div></div>{practiceHistoryLoading && <p className="fresh-practice-history-note" role="status">Loading previous attempts…</p>}{practiceHistoryError && <p className="fresh-practice-history-note is-error" role="status">{practiceHistoryError}</p>}{practiceResults[practiceKey] && !practiceChecked[practiceKey] && <p className="fresh-practice-history-note">Last recorded: {String(practiceResults[practiceKey].outcome || "unverified").replaceAll("_", " ")} · {practiceResults[practiceKey].attempt_count || 1} attempt{Number(practiceResults[practiceKey].attempt_count || 1) === 1 ? "" : "s"}</p>}
                       <MathContent as="div" className="fresh-question-text">{practiceQuestion.question_text || "Question text unavailable."}</MathContent>
+                      <QuestionFigure item={practiceQuestion}/>
+                      {practiceQuestion.translation && <details><summary>हिन्दी</summary><MathContent as="div">{practiceQuestion.translation}</MathContent></details>}
+                      {practiceQuestion.matrix_data?.length > 0 && <div className="fresh-matrix-table"><table><tbody>{practiceQuestion.matrix_data.map((line,i) => <tr key={i}>{line.map((cell,j) => <td key={j}><MathContent>{cell}</MathContent></td>)}</tr>)}</tbody></table></div>}
                       {practiceQuestion.options?.length > 0 && <div className="fresh-practice-response-area"><fieldset className="fresh-practice-options"><legend>{isMultiChoiceQuestion(practiceQuestion) ? "Select all that apply" : "Choose one answer"}</legend>{practiceQuestion.options.map((option, index) => {
                         const optionKey = optionKeyForQuestion(option, index);
                         const selected = practiceSelected.includes(optionKey);

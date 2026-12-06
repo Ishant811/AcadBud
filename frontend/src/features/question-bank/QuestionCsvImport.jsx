@@ -9,6 +9,7 @@ function uploadBody(file) {
 }
 
 export default function QuestionCsvImport({ api, onImported }) {
+  const [editionMode, setEditionMode] = useState(false);
   const [editions, setEditions] = useState(null);
   const [editionError, setEditionError] = useState("");
   const [attempt, setAttempt] = useState(0);
@@ -22,16 +23,23 @@ export default function QuestionCsvImport({ api, onImported }) {
   const [filter, setFilter] = useState("all");
 
   useEffect(() => {
+    if (!editionMode) return;
     let current = true;
     api.listCsvTargets().then(
-      (result) => { if (current) setEditions(result); },
+      (result) => {
+        if (current) {
+          setEditions(result);
+          setEditionError("");
+        }
+      },
       (reason) => { if (current) setEditionError(reason.message || "Could not load syllabus editions."); },
     );
     return () => { current = false; };
-  }, [api, attempt]);
+  }, [api, attempt, editionMode]);
 
   const edition = editions?.find((item) => String(item.id) === editionId);
-  const selection = { syllabus_version_id: editionId, semester };
+  const selection = editionMode ? { syllabus_version_id: editionId, semester } : {};
+  const canPreview = Boolean(file && (!editionMode || edition?.semesters.includes(Number(semester))));
   const shownRows = preview?.rows.filter((item) => filter === "all" || item.status === filter) || [];
 
   function resetReview() {
@@ -43,7 +51,7 @@ export default function QuestionCsvImport({ api, onImported }) {
 
   async function previewFile(event) {
     event.preventDefault();
-    if (busy || !edition || !edition.semesters.includes(Number(semester)) || !file) return;
+    if (busy || !canPreview) return;
     resetReview();
     setBusy("preview");
     try {
@@ -81,41 +89,55 @@ export default function QuestionCsvImport({ api, onImported }) {
     <details open className="fresh-surface fresh-csv-disclosure">
       <summary><span><FileSpreadsheet size={18} /> <b>Bulk import questions from CSV</b></span></summary>
       <form className="fresh-csv-form" onSubmit={previewFile}>
-        <QBField label="Syllabus edition">
-          <select value={editionId} required disabled={Boolean(busy) || !editions?.length} onChange={(event) => {
-            const nextId = event.target.value;
-            const semesters = editions.find((item) => String(item.id) === nextId)?.semesters || [];
-            setEditionId(nextId);
-            setSemester(semesters.length === 1 ? String(semesters[0]) : "");
+        <QBField label="Map CSV codes to">
+          <select value={editionMode ? "edition" : "canonical"} disabled={Boolean(busy)} onChange={(event) => {
+            setEditionMode(event.target.value === "edition");
             resetReview();
           }}>
-            <option value="">{!editions && !editionError ? "Loading editions…" : "Select a published edition"}</option>
-            {editions?.map((item) => <option key={item.id} value={item.id}>{item.title} ({item.code})</option>)}
+            <option value="canonical">Shared catalogue topics</option>
+            <option value="edition">A syllabus edition and semester</option>
           </select>
         </QBField>
-        {editionError && <div className="fresh-message is-error" role="alert">{editionError}
-          <button type="button" className="fresh-action" onClick={() => { setEditionError(""); setAttempt((count) => count + 1); }}>Retry</button>
-        </div>}
-        {editions?.length === 0 && <p>No published syllabus editions with topics are available for import.</p>}
-        <QBField label="Semester">
-          <select value={semester} required disabled={Boolean(busy) || !edition} onChange={(event) => { setSemester(event.target.value); resetReview(); }}>
-            <option value="">Select semester</option>
-            {edition?.semesters.map((number) => <option key={number} value={number}>Semester {number}</option>)}
-          </select>
-        </QBField>
+        {editionMode && <>
+          <QBField label="Syllabus edition">
+            <select value={editionId} required disabled={Boolean(busy) || !editions?.length} onChange={(event) => {
+              const nextId = event.target.value;
+              const semesters = editions.find((item) => String(item.id) === nextId)?.semesters || [];
+              setEditionId(nextId);
+              setSemester(semesters.length === 1 ? String(semesters[0]) : "");
+              resetReview();
+            }}>
+              <option value="">{!editions && !editionError ? "Loading editions…" : "Select a published edition"}</option>
+              {editions?.map((item) => <option key={item.id} value={item.id}>{item.title} ({item.code})</option>)}
+            </select>
+          </QBField>
+          {editionError && <div className="fresh-message is-error" role="alert">{editionError}
+            <button type="button" className="fresh-action" onClick={() => { setEditionError(""); setAttempt((count) => count + 1); }}>Retry</button>
+          </div>}
+          {editions?.length === 0 && <p>No published syllabus editions with topics are available for import.</p>}
+          <QBField label="Semester">
+            <select value={semester} required disabled={Boolean(busy) || !edition} onChange={(event) => { setSemester(event.target.value); resetReview(); }}>
+              <option value="">Select semester</option>
+              {edition?.semesters.map((number) => <option key={number} value={number}>Semester {number}</option>)}
+            </select>
+          </QBField>
+        </>}
         <QBField label="CSV file">
           <input type="file" accept=".csv,text/csv" disabled={Boolean(busy)} required onChange={(event) => {
             setFile(event.target.files?.[0] || null);
             resetReview();
           }} />
         </QBField>
-        <p>Use the current syllabus codes in subject_code and topic_code. Put the original paper ID in paper_code.</p>
+        <p>{editionMode
+          ? "Use the selected syllabus codes in subject_code and topic_code."
+          : "Use shared subject and topic codes. A past paper question can be reused wherever the syllabus includes that topic."}
+          {" Put the original paper ID in paper_code."}</p>
         <details>
           <summary>CSV columns</summary>
           <p>Required: subject_code, topic_code, exam_year, exam_type, question_no, question_text, marks.</p>
           <p>Use source_subject_code and source_session to show reference details in the preview.</p>
         </details>
-        <button className="fresh-action fresh-action-solid" disabled={Boolean(busy) || !edition || !semester || !file}>
+        <button className="fresh-action fresh-action-solid" disabled={Boolean(busy) || !canPreview}>
           {busy === "preview" ? "Checking CSV…" : <><FileSpreadsheet size={14} /> Preview CSV</>}
         </button>
       </form>

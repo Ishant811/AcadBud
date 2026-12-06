@@ -25,6 +25,61 @@ from app.models import (
 
 
 class SecurityHttpContractTests(unittest.TestCase):
+    def test_canonical_csv_question_is_reused_across_colleges_and_semesters(self):
+        second_student = User(email="http-second-semester@example.test", password_hash="x", college_id=self.college_b.id)
+        second_version = SyllabusVersion(code="HTTP-SECOND", title="Second syllabus", academic_year="2026-2027", status="published")
+        second_offering = SemesterOffering(cohort_id=self.cohort_b.id, semester=2, academic_year="2026-2027", is_active=True)
+        self.db.add_all([second_student, second_version, second_offering])
+        self.db.flush()
+        course = SyllabusVersionSubject(syllabus_version_id=second_version.id, subject_id=self.subject.id,
+                                       semester=2, position=1, code_override="HTTP201")
+        self.db.add(course)
+        self.db.flush()
+        unit = SyllabusVersionUnit(version_subject_id=course.id, unit_id=self.unit.id, position=1)
+        self.db.add(unit)
+        self.db.flush()
+        self.db.add_all([
+            SyllabusVersionTopic(version_unit_id=unit.id, topic_id=self.other_topic.id, position=1),
+            CollegeSyllabusSelection(cohort_id=self.cohort_b.id, syllabus_version_id=second_version.id,
+                                    is_active=True, selected_by_user_id=self.platform_admin.id),
+            ClassMembership(user_id=second_student.id, cohort_id=self.cohort_b.id, role="student", is_active=True),
+            StudentStudyProfile(user_id=second_student.id, college_id=self.college_b.id,
+                                cohort_id=self.cohort_b.id, semester=2, setup_complete=True),
+            StudentSubjectEnrollment(user_id=second_student.id, semester_offering_id=second_offering.id,
+                                     version_subject_id=course.id, is_active=True),
+        ])
+        self.db.commit()
+
+        path = "/questions/import-csv"
+        csv = (
+            "subject_code,topic_code,exam_year,exam_type,question_no,question_text,marks,paper_code\n"
+            "HTTP101,HTTP101-U1-T2,2026,end-sem,1a,Unique shared question,2,HTTP-SHARED\n"
+        )
+        self.current_user[0] = self.platform_admin
+        files = {"file": ("questions.csv", csv, "text/csv")}
+        response = self.client.post(path, params={"preview": True}, files=files)
+        self.assertEqual(response.status_code, 200, response.text)
+        preview = response.json()
+        self.assertEqual(preview["ready"], 1)
+        self.assertEqual(preview["rows"][0]["target"]["topic_id"], self.other_topic.id)
+        self.assertEqual(self.db.query(Question).filter_by(paper_code="HTTP-SHARED").count(), 0)
+        result = self.client.post(path, params={"preview_fingerprint": preview["fingerprint"]}, files=files)
+        self.assertEqual(result.status_code, 200, result.text)
+        self.assertEqual(result.json()["created"], 1)
+        saved = self.db.query(Question).filter_by(paper_code="HTTP-SHARED").one()
+
+        for student in (self.student, second_student):
+            self.current_user[0] = student
+            search = self.client.get("/search", params={"q": "Unique shared question", "category": "pyq"})
+            self.assertEqual(search.status_code, 200, search.text)
+            self.assertEqual([item["id"] for item in search.json()["questions"]], [saved.id])
+
+        self.current_user[0] = self.platform_admin
+        alias_file = {"file": ("questions.csv", csv.replace("HTTP101,", "HTTP201,"), "text/csv")}
+        response = self.client.post(path, params={"preview": True, "syllabus_version_id": second_version.id, "semester": 2}, files=alias_file)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["duplicates"], 1)
+
     def test_question_csv_preview_is_editor_only_and_confirmation_uses_same_scope(self):
         path = "/questions/import-csv"
         selection = {"syllabus_version_id": self.public_version.id, "semester": 1}
@@ -170,6 +225,46 @@ class SecurityHttpContractTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200, response.text)
         topic_ids = [topic["id"] for unit in response.json()["units"] for topic in unit["topics"]]
         self.assertEqual(topic_ids, [self.other_topic.id])
+
+    def test_paper_reader_filters_before_paging_and_redacts_answers(self):
+        self.db.add_all([Question(topic_id=self.topic.id, exam_year=2025, exam_type="end-sem",
+                                  question_no=str(n), question_text=f"Browse marker {n}", marks=2,
+                                  category="pyq", is_public=True) for n in range(110)])
+        self.db.commit()
+        params = {"subject_id": self.subject.id, "search": "Browse marker", "limit": 10}
+        page = self.client.get("/paper-bank/browse", params={**params, "offset": 100})
+        self.assertEqual(page.status_code, 200, page.text)
+        self.assertEqual((page.json()["total"], len(page.json()["items"])), (110, 10))
+        filtered = self.client.get("/paper-bank/browse", params={**params, "search": "Browse marker 109"})
+        self.assertEqual(filtered.json()["total"], 1)
+        row = filtered.json()["items"][0]
+        self.assertNotIn("answer_text", row)
+        self.assertNotIn("solution_text", row)
+        self.assertEqual(self.client.get("/paper-bank/browse", params={
+            **params, "search": "unique private marker"}).json()["total"], 0)
+        self.assertIn(self.client.get("/paper-bank/studio").status_code, (401, 403))
+
+    def test_picker_counts_reused_questions_once_and_limits_topics_to_scope(self):
+        from app.models import ExamPaper, ExamPaperEntry
+        for code in ("A", "B"):
+            paper = ExamPaper(identity=code, issuer="Institute", title=code, subject_code="HTTP101",
+                              session="summer", paper_code=code, exam_year=2025, exam_type="end-sem",
+                              source_url="https://example.test/paper")
+            self.db.add(paper)
+            self.db.flush()
+            self.db.add(ExamPaperEntry(paper_id=paper.id, reference="1", printed_reference="1",
+                                       marks=2, position=1, section="", choice_group="",
+                                       question_id=self.public_question.id))
+        self.db.commit()
+        params = {"subject_id": self.subject.id, "include_topics": True}
+        response = self.client.get("/paper-bank/picker", params=params)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(response.json()["counts"], [{"subject_id": self.subject.id, "questions": 1, "papers": 2}])
+        self.assertEqual([t["id"] for t in response.json()["topics"]], [self.topic.id])
+        self.current_user[0] = self.student
+        result = self.client.get("/paper-bank/picker", params=params).json()
+        self.assertEqual(result["counts"], [])
+        self.assertEqual([t["id"] for t in result["topics"]], [self.other_topic.id])
 
     def test_anonymous_syllabus_tree_shows_only_public_version_topics(self):
         response = self.client.get(f"/subjects/{self.subject.id}/syllabus")

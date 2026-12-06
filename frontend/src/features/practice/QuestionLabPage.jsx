@@ -1,4 +1,6 @@
 import PracticeSession from "./PracticeSession.jsx";
+import PaperReader from "./PaperReader.jsx";
+import { useSearchParams } from "react-router-dom";
 import QuestionEntry from "./QuestionEntry.jsx";
 import { courseTone } from "@/lib/coursePresentation.js";
 import { PAGE_LABELS } from "@/app/navigation.js";
@@ -12,6 +14,12 @@ import { ArrowLeft, ArrowRight, ArrowUpRight, BookOpen, ChevronDown, CircleAlert
 
 import { useQuestionLab } from "./useQuestionLab.jsx";
 export default function QuestionLabPage({workspace:w}) {
+  const [params, setParams] = useSearchParams();
+  if (params.get("view") !== "topic-practice") return <PaperReader workspace={w}/>;
+  return <><button className="qb-return" onClick={() => { const next = new URLSearchParams(params); next.delete("view"); setParams(next); }}>Back to question bank</button><TopicPractice workspace={w}/></>;
+}
+
+function TopicPractice({workspace:w}) {
 const {
   selectedSubjectId,
   syllabus,

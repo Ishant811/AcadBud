@@ -273,7 +273,7 @@ export function checkWorkspaceRenders() {
   assert.match(extractionWarnings, /No question candidates extracted/);
   assert.doesNotMatch(extractionWarnings, /Approve &amp; add/);
   count++;
-  assert.match(library, /What are you practising today/);
+  assert.match(library, /Your subjects/);
   assert.match(library, /Engineering mathematics/);
   const reader = render(
     QuestionLabPage,
@@ -287,6 +287,9 @@ export function checkWorkspaceRenders() {
     },
     "/papers/1/101",
     "/papers/:subjectId/:topicId",
+    [[["bank-reader", fixture.user?.id, fixture.activeCohortId, "1",
+      {subject_id:"1", topic_id:"101", category:"pyq", order:"newest"}, 0],
+      {items:fixture.questions,total:fixture.questions.length}]],
   );
   assert.match(reader, /Define a continuous function/);
   assert.match(reader, /Reveal verified answer/);

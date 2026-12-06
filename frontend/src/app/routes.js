@@ -130,6 +130,12 @@ export function locationForPage(
 
   const params = new URLSearchParams(currentSearch);
   params.delete("subject_id");
+  for (const key of ["picker","bank","paper","unit","pg","read","q","sort","yr","marks","saved","view"]) {
+    if (page !== "papers" || (queryPatch && Object.hasOwn(queryPatch, key))) {
+      params.delete(key);
+      if (page === "papers" && queryPatch?.[key]) params.set(key, String(queryPatch[key]));
+    }
+  }
   params.delete("topic_id");
   if (!selection.category || selection.category === "pyq")
     params.delete("category");

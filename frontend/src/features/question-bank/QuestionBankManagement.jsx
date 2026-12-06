@@ -1,4 +1,5 @@
 import QuestionCsvImport from "./QuestionCsvImport.jsx";
+import PaperStudio from "./PaperStudio.jsx";
 import QuestionEditor from "./QuestionEditor.jsx";
 import QuestionQualityPanel from "./QuestionQualityPanel.jsx";
 import QuestionCatalogue from "./QuestionCatalogue.jsx";
@@ -14,7 +15,7 @@ const {
   subjects,
   isAdmin,
   topics,
-  questions,
+  libraryOffset, more, changePage,
   search,
   setSearch,
   topicSearch,
@@ -77,7 +78,8 @@ const {
 
 return <div className="fresh-workspace" data-workspace="question-authoring"><header className="fresh-page-head"><div className="fresh-heading-copy"><span className="fresh-overline">CONTENT OPERATIONS / AUTHORING</span><h1>Question studio</h1><p>Write questions, review their quality and manage verified answers.</p></div><div className="fresh-page-actions"><QBButton onClick={reload} disabled={loading || busy}><RefreshCw size={15} /> Refresh</QBButton>{!showEditor && <button className="fresh-action fresh-action-solid" onClick={() => { resetEditor(); setShowEditor(true); }} disabled={Boolean(topicError)} title={topicError ? "Refresh canonical topic data before authoring" : undefined}><Plus size={15} /> New question</button>}</div></header>
     {error && <div className="fresh-message is-error" role="alert">{error}<button onClick={() => setError("")} aria-label="Dismiss error"><X size={14} /></button></div>}{topicError && <div className="fresh-message is-error" role="alert"><span>{topicError} The last confirmed topic list is retained for reference, but saves are paused until topic data refreshes.</span><QBButton onClick={() => void reload()} disabled={loading || busy}><RefreshCw size={14} /> Retry topic data</QBButton></div>}{notice && !noticePersistent && <div className="ab-toast-region"><WorkspaceToast key={notice} message={notice} onDismiss={() => setNotice("")} /></div>}{notice && noticePersistent && <div className="fresh-message is-success" role="status"><CheckCircle2 size={16} />{notice}<button onClick={() => setNotice("")}><X size={14} /></button></div>}
-    {!showEditor && <nav className="ab-studio-navigation" aria-label="Question studio sections">{[["library", "Question library"], ["quality", "Quality review"], ["imports", "Bulk upload"]].map(([key, label]) => <button type="button" key={key} className={studioSection === key ? "is-current" : ""} aria-current={studioSection === key ? "page" : undefined} onClick={() => setStudioSection(key)}>{label}{key === "library" && <small>{loading || questionLoadError ? "…" : questions.length} loaded</small>}</button>)}</nav>}
+    {!showEditor && <nav className="ab-studio-navigation" aria-label="Question studio sections">{[["papers", "Source papers"], ["library", "Question library"], ["quality", "Quality review"], ["imports", "Standalone CSV"]].map(([key, label]) => <button type="button" key={key} className={studioSection === key ? "is-current" : ""} aria-current={studioSection === key ? "page" : undefined} onClick={() => setStudioSection(key)}>{label}</button>)}</nav>}
+    {!showEditor && studioSection === "papers" && <PaperStudio api={w.questionBankApi} topics={topics} onPublished={refreshQuestions} />}
     {showEditor && <QuestionEditor
   editorRef={editorRef}
   editingId={editingId}
@@ -118,7 +120,7 @@ return <div className="fresh-workspace" data-workspace="question-authoring"><hea
   qualityFilter={qualityFilter}
   setQualityFilter={setQualityFilter}
 />
-    <QuestionCatalogue
+    {studioSection !== "papers" && <QuestionCatalogue
   showEditor={showEditor}
   studioSection={studioSection}
   qualityFilter={qualityFilter}
@@ -144,7 +146,8 @@ return <div className="fresh-workspace" data-workspace="question-authoring"><hea
   togglePublic={togglePublic}
   removeQuestion={removeQuestion}
   setQualityFilter={setQualityFilter}
-/>
+/>}
+    {studioSection === "library" && !showEditor && !loading && !questionLoadError && (more || libraryOffset > 0) && <nav className="qb-pager" aria-label="Question library pages"><QBButton disabled={!libraryOffset} onClick={() => changePage(Math.max(0,libraryOffset-100))}>Previous</QBButton><span>Page {1+libraryOffset/100}</span><QBButton disabled={!more} onClick={() => changePage(libraryOffset+100)}>Next</QBButton></nav>}
     <p className="fresh-admin-footnote"><ShieldCheck size={14} /> Public flags do not bypass published syllabus visibility rules. Answer keys remain separate from normal question-list responses.</p>
   </div>;
 }

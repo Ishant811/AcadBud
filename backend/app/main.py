@@ -34,6 +34,7 @@ from app.routers import (
     programs,
     progress,
     questions,
+    paper_bank,
     subjects,
     topics,
     units,
@@ -132,6 +133,7 @@ app.include_router(progress.router)
 app.include_router(deadlines.router)
 app.include_router(dashboard.router)
 app.include_router(questions.router)
+app.include_router(paper_bank.router)
 app.include_router(images.router)
 app.include_router(learning_tools.router)
 app.include_router(quizzes.router)

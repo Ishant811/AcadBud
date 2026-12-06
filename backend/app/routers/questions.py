@@ -102,7 +102,7 @@ def list_question_csv_targets(
     return question_csv.published_targets(db)
 
 
-def _prepare_question_csv(file, editor, db, syllabus_version_id, semester, *, lock=False):
+def _prepare_question_csv(file, editor, db, syllabus_version_id, semester, *, canonical_only=False, lock=False):
     try:
         rows, file_digest = question_csv.parse_upload(file)
         selection = None
@@ -112,14 +112,14 @@ def _prepare_question_csv(file, editor, db, syllabus_version_id, semester, *, lo
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
     if any(question_csv.publishes(row) for row in rows) and not is_platform_admin(db, editor.id):
         raise HTTPException(status_code=403, detail="Only platform admins can publish questions to the public catalogue")
-    review, ready = question_csv.prepare_rows(db, rows, selection)
-    fingerprint = question_csv.review_fingerprint(file_digest, selection, review) if selection else None
+    review, ready = question_csv.prepare_rows(db, rows, selection, canonical_only=canonical_only)
+    fingerprint = question_csv.review_fingerprint(file_digest, selection, review)
     return review, ready, fingerprint
 
 
 def preview_questions_csv(
-    syllabus_version_id: int,
-    semester: int,
+    syllabus_version_id: int | None,
+    semester: int | None,
     file: UploadFile,
     editor: User,
     db: Session,
@@ -127,7 +127,9 @@ def preview_questions_csv(
 ):
     """Review the exact mappings and import results without writing any questions."""
     enforce_upload_limit(db, request, editor.id, kind="question_csv_preview")
-    review, ready, fingerprint = _prepare_question_csv(file, editor, db, syllabus_version_id, semester)
+    review, ready, fingerprint = _prepare_question_csv(
+        file, editor, db, syllabus_version_id, semester, canonical_only=syllabus_version_id is None,
+    )
     return {
         "rows": review, "ready": len(ready), "fingerprint": fingerprint,
         "duplicates": sum(item["status"] == "duplicate" for item in review),
@@ -147,28 +149,35 @@ def import_questions_csv(
     preview: bool = False,
 ):
     """Preview or import CSV. Both operations share the upload limit at the proxy."""
+    if (syllabus_version_id is None) != (semester is None):
+        raise HTTPException(status_code=422, detail="Select both a syllabus edition and semester")
     if preview:
-        if syllabus_version_id is None or semester is None:
-            raise HTTPException(status_code=422, detail="Select a syllabus edition and semester before previewing the CSV")
         return preview_questions_csv(syllabus_version_id, semester, file, _editor, db, request)
-    scoped = any(value is not None for value in (syllabus_version_id, semester, preview_fingerprint))
-    if scoped and (syllabus_version_id is None or semester is None or not preview_fingerprint):
-        raise HTTPException(status_code=422, detail="Select a syllabus edition and semester, then preview the CSV before importing")
+    reviewed = preview_fingerprint is not None
+    if syllabus_version_id is not None and not reviewed:
+        raise HTTPException(status_code=422, detail="Preview the CSV before importing into a selected syllabus edition")
     enforce_upload_limit(db, request, _editor.id, kind="question_csv")
-    review, ready, fingerprint = _prepare_question_csv(file, _editor, db, syllabus_version_id, semester, lock=scoped)
-    if scoped and preview_fingerprint != fingerprint:
+    review, ready, fingerprint = _prepare_question_csv(
+        file, _editor, db, syllabus_version_id, semester,
+        canonical_only=reviewed and syllabus_version_id is None, lock=reviewed,
+    )
+    if reviewed and preview_fingerprint != fingerprint:
         raise HTTPException(status_code=409, detail="The CSV or its preview results have changed. Preview the file again before importing.")
+    if reviewed and ready:
+        topic_ids = {values["topic_id"] for _, values in ready}
+        # Reviewed imports can share a topic even when their syllabus editions differ.
+        db.scalars(select(Topic.id).where(Topic.id.in_(topic_ids)).order_by(Topic.id).with_for_update()).all()
 
     created = 0
     duplicates = sum(item["status"] == "duplicate" for item in review)
     errors = [{"row": item["row"], "error": item["error"]} for item in review if item["status"] == "error"]
     for row_number, values in ready:
         try:
-            service.create_question(db, values, created_by_user_id=_editor.id, commit=not scoped)
+            service.create_question(db, values, created_by_user_id=_editor.id, commit=not reviewed)
             created += 1
         except service.QuestionError as exc:
             db.rollback()
-            if scoped:
+            if reviewed:
                 raise HTTPException(status_code=409, detail="An import row changed during confirmation. Preview the file again.") from exc
             if exc.status_code == 409:
                 duplicates += 1
@@ -355,5 +364,8 @@ def delete_question(
     question = _get_or_404(db, question_id)
     if not is_platform_admin(db, _editor.id) and question.created_by_user_id != _editor.id:
         raise HTTPException(status_code=403, detail="Contributors can delete only questions they created")
-    service.delete_question(db, question, deleted_by_user_id=_editor.id)
+    try:
+        service.delete_question(db, question, deleted_by_user_id=_editor.id)
+    except service.QuestionError as exc:
+        raise HTTPException(exc.status_code, exc.detail) from exc
     return Response(status_code=204)

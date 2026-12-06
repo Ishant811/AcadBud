@@ -56,7 +56,7 @@ server {
         client_max_body_size 32m;
         include /etc/nginx/snippets/acadbud-proxy.conf;
     }
-    location ~ ^/(images|imports/pdf|questions/import-csv|admin/curriculum/(import-csv|packages/(preview|import)))/?$ {
+    location ~ ^/(images|imports/pdf|questions/import-csv|paper-bank/studio/[0-9]+/csv|admin/curriculum/(import-csv|packages/(preview|import)))/?$ {
         client_max_body_size 12m;
         include /etc/nginx/snippets/acadbud-proxy.conf;
     }

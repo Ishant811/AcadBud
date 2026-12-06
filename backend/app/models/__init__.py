@@ -3,6 +3,7 @@ from app.models.subject import Subject
 from app.models.unit import Unit
 from app.models.topic import Topic
 from app.models.question import Question
+from app.models.exam_paper import ExamPaper, ExamPaperEntry
 from app.models.user import User
 from app.models.progress import Progress
 from app.models.deadline import Deadline

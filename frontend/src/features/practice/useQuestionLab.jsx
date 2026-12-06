@@ -39,7 +39,7 @@ const [practiceAttemptScope, setPracticeAttemptScope] = useState("");
 const [practiceResults, setPracticeResults] = useState({});
 const [practiceHistoryLoading, setPracticeHistoryLoading] = useState(false);
 const [practiceHistoryError, setPracticeHistoryError] = useState("");
-const practiceStorageKey = practiceAttemptStorageKey({ userId: user?.id ?? user?.user_id ?? user?.email, subjectId: selectedSubjectId, topicId: selectedTopicId, category: paperCategory });
+const practiceStorageKey = practiceAttemptStorageKey({ userId: user?.id ?? user?.user_id ?? user?.email, subjectId: selectedSubjectId, topicId: w.practiceScope || selectedTopicId, category: paperCategory });
 const currentPracticeSelections = practiceAttemptScope === practiceStorageKey ? practiceSelections : {};
 const currentPracticeDrafts = practiceAttemptScope === practiceStorageKey ? practiceDrafts : {};
 useEffect(() => {
@@ -96,8 +96,8 @@ const orderedTopics = useMemo(() => [...topicRows].sort((a, b) => {
   }), [topicRows, frequency]);
 const years = useMemo(() => getQuestionYears(questions), [questions]);
 const visibleQuestions = useMemo(
-    () => filterAndSortQuestions(questions, { year, query, order: questionOrder }),
-    [questions, year, query, questionOrder],
+    () => w.practiceSet || filterAndSortQuestions(questions, { year, query, order: questionOrder }),
+    [w.practiceSet, questions, year, query, questionOrder],
   );
 useEffect(() => {
     if (resultsMotionInitialRef.current) {

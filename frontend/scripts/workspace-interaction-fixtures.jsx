@@ -12,6 +12,8 @@ import { readFileSync } from "node:fs";
 import postcss from "postcss";
 import SyllabusPage from "../src/features/syllabus/SyllabusPage.jsx";
 import QuestionLabPage from "../src/features/practice/QuestionLabPage.jsx";
+import SubjectPicker from "../src/features/practice/SubjectPicker.jsx";
+import { memoryKey, rememberUnit } from "../src/features/practice/questionBankPosition.js";
 import App from "../src/App.jsx";
 import ApplicationErrorBoundary from "../src/components/ApplicationErrorBoundary.jsx";
 import { usePlatformResources } from "../src/features/admin/usePlatformResources.js";
@@ -598,6 +600,55 @@ export async function checkWorkspaceInteractions() {
       code: "MAT101",
       units: [studyUnit],
     };
+    let opened;
+    const pickerWorkspace = {
+      ...w,
+      subjects: [studySubject, { id: 2, code: "CHE101", name: "Chemistry", units: [] }],
+      versionedSyllabus: { semester: 1 },
+      questionBankApi: { picker: async () => ({ counts: [{ subject_id: 1, questions: 4, papers: 2 }], topics: [] }) },
+      setPage: (_, selection) => { opened = selection; },
+    };
+    await act(async () => {
+      root.render(<QueryClientProvider client={client}><MemoryRouter initialEntries={["/papers?picker=1"]}>
+        <SubjectPicker workspace={pickerWorkspace} />
+      </MemoryRouter></QueryClientProvider>);
+    });
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 20)); });
+    assert.match(document.querySelector(".qb-picker-row").textContent, /4 questions · 2 papers/);
+    assert.equal(document.querySelector(".qb-picker details").open, false);
+    const searchBox = document.querySelector(".qb-picker input");
+    await act(async () => {
+      searchBox.focus();
+      Object.getOwnPropertyDescriptor(dom.window.HTMLInputElement.prototype, "value").set.call(searchBox, "limits");
+      const change = new dom.window.Event("propertychange", { bubbles: true });
+      change.propertyName = "value";
+      searchBox.dispatchEvent(change);
+      searchBox.dispatchEvent(new dom.window.Event("input", { bubbles: true }));
+    });
+    assert.match(document.querySelector(".qb-picker-row").textContent, /Limits and continuity.*Engineering mathematics.*Differential calculus/);
+    await act(async () => document.querySelector(".qb-picker-row").click());
+    assert.deepEqual([opened.subject_id, opened.unit, opened.topic_id], [1, 11, 101]);
+    await act(async () => document.querySelector(".qb-picker-search button").click());
+    assert.ok(document.querySelector(".qb-picker details"));
+    await act(async () => document.querySelector(".qb-picker-row").click());
+    assert.deepEqual([opened.subject_id, opened.topic_id], [1, null]);
+    const positionKey = memoryKey(pickerWorkspace);
+    rememberUnit(positionKey, 1, 11);
+    rememberUnit(positionKey, 2, "");
+    rememberUnit(positionKey, 1, 11);
+    function PickerRouteProbe() {
+      const location = useLocation();
+      return location.pathname === "/papers"
+        ? <SubjectPicker workspace={pickerWorkspace} />
+        : <output>{location.pathname + location.search}</output>;
+    }
+    await act(async () => {
+      root.render(<QueryClientProvider client={client}><MemoryRouter key="resume-picker" initialEntries={["/papers"]}>
+        <PickerRouteProbe />
+      </MemoryRouter></QueryClientProvider>);
+    });
+    assert.equal(document.querySelector("output").textContent, "/papers/1?unit=11");
+    localStorage.removeItem(positionKey);
     let revealed = 0;
     function StudyFlowFixture() {
       const [page, setPageState] = useState("subjects");
@@ -672,7 +723,7 @@ export async function checkWorkspaceInteractions() {
     }
     await act(async () => {
       root.render(
-        <MemoryRouter key="study-flow" initialEntries={["/subjects/1"]}>
+        <MemoryRouter key="study-flow" initialEntries={["/subjects/1?view=topic-practice"]}>
           <Routes>
             <Route path="/subjects/:subjectId" element={<StudyFlowFixture />} />
           </Routes>

@@ -169,7 +169,7 @@ def publishes(row):
     return row.get("is_public", "").lower() in {"1", "true", "yes"}
 
 
-def prepare_rows(db, rows, selection=None):
+def prepare_rows(db, rows, selection=None, *, canonical_only=False):
     edition_cache = {}
     seen = set()
     review = []
@@ -183,6 +183,8 @@ def prepare_rows(db, rows, selection=None):
         }
         review.append(item)
         try:
+            if canonical_only and (row.get("curriculum_version") or row.get("semester")):
+                raise ValueError("Choose syllabus edition mapping for rows with a curriculum_version or semester")
             placement = _resolve_row(db, row, selection, edition_cache)
             item["target"] = vars(placement)
             values = questions._validated(db, _question_values(row, placement.topic_id), None)
@@ -205,5 +207,6 @@ def prepare_rows(db, rows, selection=None):
 
 
 def review_fingerprint(file_digest, selection, review):
-    report = [file_digest, selection.edition.id, selection.semester, review]
+    scope = [selection.edition.id, selection.semester] if selection else [None, None]
+    report = [file_digest, *scope, review]
     return sha256(json.dumps(report, sort_keys=True, separators=(",", ":")).encode()).hexdigest()

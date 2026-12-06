@@ -35,7 +35,7 @@ NULLABLE = {
         "curriculum_packages": "imported_by_user_id reviewed_by_user_id", "deadlines": "created_by_id approved_by_id",
         "platform_admins": "granted_by_user_id", "beta_access_requests": "reviewed_by_user_id",
         "questions": "created_by_user_id", "student_subject_enrollments": "selected_by_user_id",
-        "account_deletion_cases": "user_id",
+        "account_deletion_cases": "user_id", "exam_papers": "owner_id",
     }.items() for column in columns.split()
 }
 

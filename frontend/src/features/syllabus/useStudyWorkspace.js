@@ -12,6 +12,7 @@ async function refresh(query) {
 }
 
 export function useStudyWorkspace({
+  topicPractice = false,
   token,
   user,
   page,
@@ -123,6 +124,7 @@ export function useStudyWorkspace({
       enabled &&
       page === "papers" &&
       Boolean(selectedTopicId) &&
+      topicPractice &&
       (paperCategory !== "practice" || practiceCollegesQuery.isSuccess),
   });
 
