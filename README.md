@@ -1,4 +1,12 @@
-# AcadBud
+# AcadBud — Adaptive Student Academic Assistant
+
+- **Course** — B.Tech First Year, Computer Science and Engineering, Semester 1, Section B4
+- **Lab** — Innovation & Design Thinking Lab (AID151)
+- **Academic session** — 2026–2027
+- **Institution** — Greater Noida Institute of Technology, Greater Noida, affiliated with Dr. A.P.J. Abdul Kalam Technical University, Lucknow
+- **Project guide** — Mr. Naveen Kumar, Department of Applied Sciences
+
+[Open the live AcadBud website](https://acadbud.in)
 
 AcadBud brings college coursework, question practice and study planning into one workspace for students and the staff who support them.
 
@@ -32,4 +40,13 @@ Personal study records are account-scoped. Private PDF imports require consent b
 
 Contact: [support@acadbud.in](mailto:support@acadbud.in).
 
-For setup, contributions and technical documentation, see [devs.md](devs.md).
+For setup, contributions and technical documentation, see [the developer guide](docs/devs.md).
+
+## Group members (CSE Section B4)
+
+1. **Ishant** (B4-23, `2602337`)
+2. **Ashwin Mishra** (B4-18, `2602054`)
+3. **Mukul Rajput** (B4-32, `2602076`)
+4. **Suruchi Kumari** (B4-54, `2602284`)
+5. **Khushi** (B4-25, `2600271`)
+6. **Smriti Singh** (B4-52, `2601789`)

@@ -67,7 +67,7 @@ def inventory():
         raise RuntimeError("Duplicate mounted route")
     return {"http_handler_count": len(routes), "routes": routes,
             "excluded": ["framework docs (disabled in production)", "conditional local /uploads static mount"],
-            "limitations": "Declared dependencies only; consult devs.md for authorization policy and verification."}
+            "limitations": "Declared dependencies only; consult docs/devs.md for authorization policy and verification."}
 
 
 if __name__ == "__main__":

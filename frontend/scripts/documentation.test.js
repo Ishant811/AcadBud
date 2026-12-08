@@ -12,11 +12,12 @@ test("the release command keeps lint, tests and build sequential", () => {
 });
 
 test("maintained documentation has no broken local Markdown links", () => {
-  for (const name of ["README.md", "devs.md"]) {
-    const markdown = readFileSync(path.join(root, name), "utf8");
+  for (const name of ["README.md", "docs/devs.md"]) {
+    const documentPath = path.join(root, name);
+    const markdown = readFileSync(documentPath, "utf8");
     for (const [, target] of markdown.matchAll(/\[[^\]]+\]\(([^)]+)\)/g)) {
       if (/^(?:https?:|mailto:|#)/.test(target)) continue;
-      const file = path.resolve(root, decodeURIComponent(target.split("#")[0]));
+      const file = path.resolve(path.dirname(documentPath), decodeURIComponent(target.split("#")[0]));
       assert.ok(existsSync(file), `${name}: missing link target ${target}`);
     }
   }

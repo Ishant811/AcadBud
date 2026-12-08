@@ -1,6 +1,6 @@
 # Developer guide
 
-This is the maintained technical reference for AcadBud. The [README](README.md)
+This is the maintained technical reference for AcadBud. The [README](../README.md)
 describes the product. Configuration templates and executable scripts remain
 next to the code they configure; generated reports belong in ignored local output.
 
@@ -120,9 +120,9 @@ API origin directly. A custom local port can be selected with
 
 ## Configuration
 
-Start from [backend/.env.example](backend/.env.example),
-[frontend/.env.example](frontend/.env.example) and the production
-[environment template](deploy/api.env.example). These files are the complete
+Start from [backend/.env.example](../backend/.env.example),
+[frontend/.env.example](../frontend/.env.example) and the production
+[environment template](../deploy/api.env.example). These files are the complete
 variable checklist. Keep actual values out of Git, terminal output and tickets.
 
 | Backend settings | Purpose |
@@ -197,7 +197,7 @@ after catalogue changes; live study operations use current access scope.
    `?token_hash={{ .TokenHash }}&type=email` or `type=recovery` on an allowlisted
    app URL. PKCE `?code=` exchange is not implemented by the current REST adapter.
 3. Under authorized provider administration, install
-   [before_user_created.sql](supabase/auth_hooks/before_user_created.sql) and
+   [before_user_created.sql](../supabase/auth_hooks/before_user_created.sql) and
    enable `public.acadbud_before_user_created` as the **Before User Created** hook.
    It enforces registration policy/invitations before provider user creation.
 4. Configure CAPTCHA and provider signup/login/recovery limits. Backend Turnstile
@@ -224,8 +224,8 @@ Auth email-template editor, preserving the `{{ .Token }}` placeholder:
 
 | Supabase template | Subject | HTML source |
 | --- | --- | --- |
-| Confirm sign up | Verify your AcadBud email | [confirm_signup.html](supabase/email_templates/confirm_signup.html) |
-| Reset password | Reset your AcadBud password | [reset_password.html](supabase/email_templates/reset_password.html) |
+| Confirm sign up | Your AcadBud verification code | [confirm_signup.html](../supabase/email_templates/confirm_signup.html) |
+| Reset password | Your AcadBud password reset code | [reset_password.html](../supabase/email_templates/reset_password.html) |
 
 Set the Supabase Site URL to `https://acadbud.in` and allow the exact frontend
 redirect `https://acadbud.in/`. Keep any separately required, reviewed redirects;
@@ -418,15 +418,17 @@ correction or verification. A question image uses the uploaded hash filename.
 Question CSV requires `subject_code,topic_code,exam_year,exam_type,question_no,question_text,marks`.
 Optional fields include `paper_code`, `category`, `college`, `image`, `question_type`,
 `options_json`, `matrix_data_json`, `answer_text`, `solution_text`,
-`curriculum_version` and `semester`. Choose a published edition and semester in
-Question Studio's Bulk upload tab. The preview resolves displayed or canonical
-course and topic codes against the selected syllabus and shows the unit, topic,
-duplicates and errors. Confirm the preview to save the ready rows together.
-If a CSV includes an edition or semester, it must agree with the selection.
-The API continues to accept legacy CSV uploads that use canonical codes.
+`curriculum_version` and `semester`. Bulk upload in Question Studio defaults to
+shared catalogue codes. Choose edition and semester mapping when using codes
+displayed by a specific syllabus or when the CSV includes those fields. The
+preview shows the resolved unit and topic, duplicates and errors. Confirm the
+preview to save the ready rows together. The API also accepts legacy uploads.
 
+Both mapping options save the same canonical topic ID when they resolve to the
+same topic. Shared PYQs are available wherever that topic is accessible through
+the syllabus, while private practice questions retain their college restriction.
 Use the current syllabus to assign `subject_code` and `topic_code`. The import
-derives the unit from that placement. Keep the original paper ID in `paper_code`
+derives the unit from the topic. Keep the original paper ID in `paper_code`
 and the original exam year, question number and marks in their respective fields.
 Optional `source_subject_code` and `source_session` columns give reviewers context
 in the preview and remain in the source CSV. Leave questions without a confident
@@ -455,7 +457,7 @@ Spreadsheet exports can be previewed without a DB connection:
 python -m scripts.preview_sheet_exports --input-dir /path/to/exports --output /tmp/sheet-preview.json
 ```
 
-The default [mapping](backend/data/imports/google-sheets-mapping.template.json)
+The default [mapping](../backend/data/imports/google-sheets-mapping.template.json)
 defines filenames, aliases, required columns and business keys. A custom mapping
 can be supplied with `--mapping`. Preserve raw exports, resolve missing/ambiguous
 headers and duplicates, and review the preview before any import. The bundled
@@ -553,7 +555,7 @@ dependencies, report dumps, refactor diaries or generated builds. Review both
 tracked diffs and required untracked files; never discard unrelated work or stage
 everything indiscriminately. Update this guide when a contract/setup changes.
 Verify changes with appropriate tests; a source/DOM pass is not production proof.
-CI lives in [.github/workflows/verify.yml](.github/workflows/verify.yml).
+CI lives in [.github/workflows/verify.yml](../.github/workflows/verify.yml).
 
 ## Database changes
 
@@ -598,7 +600,7 @@ The copier refuses unknown/mismatched schemas and non-empty targets, preserves
 IDs, reconciles counts and adjusts sequences. Known legacy academic mappings are
 explicit review records, never guessed memberships. Keep the SQLite source
 untouched until cutover is accepted; reverting after new production writes needs
-reconciliation. The guided [disposable rehearsal](deploy/rehearse_disposable_supabase.py)
+reconciliation. The guided [disposable rehearsal](../deploy/rehearse_disposable_supabase.py)
 uses hidden credential input and separate staging/copy confirmations, but still
 requires operator review and engine-matched workflow/restore checks.
 
@@ -615,7 +617,7 @@ Install the reviewed release at `/opt/acadbud`, its dedicated Python environment
 at `/opt/acadbud/venv`, a root-owned restricted environment at `/etc/acadbud/api.env`,
 and private data at `/var/lib/acadbud/private_pdf_imports`. Use an unprivileged
 `acadbud` service identity, private directory permissions, no core dumps and the
-reviewed resource/filesystem controls in [deploy/systemd/](deploy/systemd/).
+reviewed resource/filesystem controls in [deploy/systemd/](../deploy/systemd/).
 Keep the runtime prefix free of secrets. Supply environments through a secure
 operator/service mechanism; do not shell-source dotenv files or dump values.
 
@@ -624,9 +626,9 @@ the verified HTTPS API origin. Configure exact CORS, SPA deep-link fallback and
 private cache behavior. The current frontend CSP covers frames/objects/base URLs;
 strict script/connect/style/font policy still needs provider-aware browser checks.
 
-The [Nginx example](deploy/nginx/acadbud.conf.example) belongs inside an `http`
+The [Nginx example](../deploy/nginx/acadbud.conf.example) belongs inside an `http`
 context. Replace its reserved domain/certificate paths and install the
-[proxy snippet](deploy/nginx/acadbud-proxy.conf) at its documented path. Validate
+[proxy snippet](../deploy/nginx/acadbud-proxy.conf) at its documented path. Validate
 with `nginx -t` before any authorized reload. Defaults are 1 MiB ordinary bodies,
 12 MiB upload paths and 32 MiB bulk PDF review. Keep proxy and configured app
 limits consistent. Body/header idle timeouts, per-IP rates, connection and Uvicorn
@@ -640,6 +642,27 @@ requires its own restricted trust design. Verify TLS/HSTS, exact domains, DB TLS
 least-privilege roles, network access, RLS and storage policy on target. Service-role
 keys may bypass RLS, so backend scope checks remain mandatory.
 
+### Supabase database access
+
+Application records go through the AcadBud API and its PostgreSQL connection.
+The browser's Supabase adapter calls Auth endpoints; it does not query the
+REST/GraphQL Data API or subscribe to database changes. Keep **Enable Data API**
+off in the project's
+[Data API integration](https://supabase.com/dashboard/project/_/integrations/data_api/overview)
+unless a separately reviewed feature requires it. Direct PostgreSQL access is
+independent of this setting. Review Realtime publications separately.
+
+Disabling that endpoint does not repair database grants. Review both existing
+application tables/sequences and the migration role's default privileges in
+`public`; browser roles must not inherit application-data access. Protect private
+tables with RLS and deliberate grants, preserve required backend/provider access,
+and verify effective privileges after every PostgreSQL migration. RLS alone does
+not restrict `TRUNCATE`, and owners/BYPASSRLS roles normally bypass row policies.
+Keep Auth/storage schemas and required Auth-hook execution grants separate from
+application-table hardening. Before changing permissions, review the exact scope,
+retain private recovery metadata and verify the live backend still has access.
+See [Supabase API security](https://supabase.com/docs/guides/api/securing-your-api).
+
 ### Parser isolation and worker recovery
 
 Production image/PDF parsing requires supported Linux bubblewrap. The policy uses
@@ -648,6 +671,20 @@ read-only system/Python runtime and only the parser script. PDF children get one
 read-only file at `/input.pdf`, not its directory or backend secrets. Python runs
 isolated and environment values are cleared. Production never falls back to the
 local process mode, including normalized environment spellings.
+
+On Ubuntu hosts that restrict unprivileged user namespaces, review the packaged
+`bwrap-userns-restrict` policy from `apparmor-profiles`. Load only that policy
+after checking it against the installed AppArmor version; keep the global
+namespace restriction enabled. The policy permits bubblewrap's setup operations
+and denies capabilities to its sandboxed children. Installing bubblewrap alone
+does not establish that the required policy is loaded.
+
+The API and worker units deliberately set `ProtectKernelTunables=false`.
+Its masks over parts of `/proc` can prevent an unprivileged parser from mounting
+its fresh `/proc`. Keep the fresh parser PID/proc namespace, unprivileged service
+identity, AppArmor, `NoNewPrivileges` and the remaining unit protections. Check
+both the isolation probe and real image/PDF decoding with the deployed Python
+environment, service identity and complete unit policy before cutover.
 
 Under the actual service identity/hardening, run:
 
@@ -682,7 +719,7 @@ behavior are rehearsed. Do not use a broad SQL status reset.
 
 ### Logs and monitoring
 
-The [Uvicorn log configuration](deploy/uvicorn-log.json) is applied before startup.
+The [Uvicorn log configuration](../deploy/uvicorn-log.json) is applied before startup.
 API and worker logging retain controlled event templates, method, route template,
 status, duration, count and exception type. Arguments, arbitrary extras,
 tracebacks, query/body values and unknown provider text are not formatted.
@@ -692,9 +729,9 @@ agent and body; per-site standard Nginx error logs are disabled because their
 format may contain raw request lines. Audit global/forwarded logs separately.
 
 Services use the `acadbud` journal namespace. Install
-[retention.conf](deploy/journald/retention.conf) at
+[retention.conf](../deploy/journald/retention.conf) at
 `/etc/systemd/journald@acadbud.conf.d/retention.conf`; its retention/size caps apply
-only there. Review the [logrotate configuration](deploy/logrotate/acadbud) for the
+only there. Review the [logrotate configuration](../deploy/logrotate/acadbud) for the
 host's nginx user/group and schedule. Inspect logs with
 `journalctl --namespace=acadbud -u acadbud-api` or the worker/monitor unit. Local
 rotation does not set expiry for external log exports, snapshots or backups.
@@ -783,7 +820,7 @@ Auth/provider, source-file and content actions and enforceable residual-copy exp
 before notifying the requester. The published maximum is **90 days after completed
 deletion**, not after the initial request. Retained copies must not restore access.
 
-Use [deletion-case.example.json](deploy/deletion-case.example.json) only as a
+Use [deletion-case.example.json](../deploy/deletion-case.example.json) only as a
 structure; its unverified fields deliberately fail validation. Keep actual case
 records outside the repo. Record verified expiry/erasure for Auth, private files,
 AI provider, logs, backups and the identifying support case, then run daily:
@@ -801,7 +838,7 @@ review/expiry. Remove the identifying support mapping when its retention ends.
 For an authorized backup restore, reapply the protected deletion/suspension
 suppression ledger and remove affected restored data/files **before** traffic.
 Rehearse that process on a disposable PostgreSQL restore. A newly created backup
-must not silently extend the privacy promise. Do not use `reset_db` for recovery.
+must not silently extend the privacy promise.
 
 ## Release gates
 
